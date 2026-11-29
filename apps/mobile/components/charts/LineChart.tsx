@@ -41,7 +41,7 @@ export function LineChart({
   const [selected, setSelected] = useState<number | null>(null);
   const onLayout = (e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width);
 
-  const pad = { left: 52, right: 72, top: 18, bottom: 26 };
+  const pad = { left: 52, right: Math.max(72, Math.round(Math.max(seriesLabel.length, compareLabel?.length ?? 0) * 6.5) + 24), top: 18, bottom: 26 };
   const plotW = Math.max(width - pad.left - pad.right, 1);
   const plotH = height - pad.top - pad.bottom;
 

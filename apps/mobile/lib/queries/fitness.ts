@@ -1084,3 +1084,98 @@ export function useTrainingOverview(weeks = 8) {
     },
   });
 }
+
+// ---------------------------------------------------------------------------
+// Correcting the diary: a logged session's date, or removing it
+// ---------------------------------------------------------------------------
+
+/**
+ * Moves a logged workout to another day. The plan day it counts against
+ * moves with it, so the week view judges it on the day it happened.
+ */
+export function useMoveSession(sessionId: string) {
+  const invalidate = useInvalidateSession(sessionId);
+  return useMutation({
+    mutationFn: async (date: string) => {
+      const { error } = await supabase
+        .from('workout_sessions')
+        .update({ performed_on: date, scheduled_for: date })
+        .eq('id', sessionId);
+      if (error) {
+        if (error.code === '23505') throw new Error('That workout is already logged on that day.');
+        throw new Error(error.message);
+      }
+    },
+    onSuccess: invalidate,
+  });
+}
+
+/** Deletes a logged workout and every set in it (the schema cascades). */
+export function useDeleteSession(sessionId: string) {
+  const invalidate = useInvalidateSession(sessionId);
+  return useMutation({
+    mutationFn: async () => {
+      const { error } = await supabase.from('workout_sessions').delete().eq('id', sessionId);
+      if (error) throw new Error(error.message);
+    },
+    onSuccess: invalidate,
+  });
+}
+
+/** Deletes a logged boxing, BJJ or running session. */
+export function useDeleteConditioning() {
+  const invalidate = useInvalidateFitness();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.from('conditioning_sessions').delete().eq('id', id);
+      if (error) throw new Error(error.message);
+    },
+    onSuccess: invalidate,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Bodyweight: a weekly weigh-in
+// ---------------------------------------------------------------------------
+
+const bodyweightKey = (userId: string) => ['bodyweight', userId] as const;
+
+/** Readings from the last `weeks` weeks, oldest first. */
+export function useBodyweight(weeks = 12) {
+  const userId = useUserId();
+  return useQuery({
+    queryKey: [...bodyweightKey(userId ?? 'anonymous'), weeks],
+    enabled: userId !== null,
+    queryFn: async (): Promise<Progress.BodyweightReading[]> => {
+      const since = Consistency.addDays(Consistency.weekStart(localDateISO()), -7 * (weeks - 1));
+      const { data, error } = await supabase
+        .from('bodyweight_entries')
+        .select('measured_on, weight_grams')
+        .gte('measured_on', since)
+        .order('measured_on');
+      if (error) throw new Error(error.message);
+      return (data ?? []).map((r) => ({
+        measuredOn: r.measured_on as string,
+        weight: Measures.grams(Number(r.weight_grams)),
+      }));
+    },
+  });
+}
+
+/** Logs (or corrects) the reading for a day: one per day. */
+export function useLogBodyweight() {
+  const client = useQueryClient();
+  const userId = useUserId();
+  return useMutation({
+    mutationFn: async (input: { date: string; weight: Grams }) => {
+      if (!userId) throw new Error('not signed in');
+      const { error } = await supabase
+        .from('bodyweight_entries')
+        .upsert({ user_id: userId, measured_on: input.date, weight_grams: input.weight }, { onConflict: 'user_id,measured_on' });
+      if (error) throw new Error(error.message);
+    },
+    onSuccess: () => {
+      if (userId) void client.invalidateQueries({ queryKey: bodyweightKey(userId) });
+    },
+  });
+}

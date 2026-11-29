@@ -94,7 +94,6 @@ export function DonutChart({
                 stroke={colors.surfacePrimary}
                 strokeWidth={2}
                 opacity={active === null || active === i ? 1 : 0.45}
-                onPress={() => setActive(active === i ? null : i)}
               />
             ))
           )}

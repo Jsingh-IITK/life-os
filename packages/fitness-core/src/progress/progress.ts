@@ -147,3 +147,44 @@ export function weeklyCounts(dates: readonly IsoDate[], today: IsoDate, weeks: n
   }
   return starts.map((w) => ({ weekStart: w, count: counts.get(w)! }));
 }
+
+export interface BodyweightReading {
+  readonly measuredOn: IsoDate;
+  readonly weight: Grams;
+}
+
+export interface WeekBodyweight {
+  readonly weekStart: IsoDate;
+  /** The week's reading, or null if none was logged: a gap, never a guess. */
+  readonly weight: Grams | null;
+  readonly measuredOn: IsoDate | null;
+}
+
+/**
+ * One bodyweight per week for the `weeks` weeks ending with the week of
+ * `today`, oldest first. Weighed once a week (on Monday) is the plan, but a
+ * reading on any day counts for its week; if a week has several, the
+ * earliest is kept, since the Monday weigh-in is the comparable one.
+ */
+export function weeklyBodyweight(readings: readonly BodyweightReading[], today: IsoDate, weeks: number): WeekBodyweight[] {
+  if (!Number.isInteger(weeks) || weeks < 1) throw new Error(`weeklyBodyweight: weeks must be a positive integer, received ${weeks}`);
+  const last = weekStart(today);
+  const starts = Array.from({ length: weeks }, (_, i) => addDays(last, -7 * (weeks - 1 - i)));
+  const kept = new Map<IsoDate, BodyweightReading>();
+  for (const r of readings) {
+    const w = weekStart(r.measuredOn);
+    if (!starts.includes(w)) continue;
+    const current = kept.get(w);
+    if (!current || r.measuredOn < current.measuredOn) kept.set(w, r);
+  }
+  return starts.map((w) => {
+    const r = kept.get(w);
+    return { weekStart: w, weight: r?.weight ?? null, measuredOn: r?.measuredOn ?? null };
+  });
+}
+
+/** Whether this week's weigh-in is still to do: nothing logged since Monday. */
+export function weighInDue(readings: readonly BodyweightReading[], today: IsoDate): boolean {
+  const monday = weekStart(today);
+  return !readings.some((r) => r.measuredOn >= monday && r.measuredOn <= today);
+}

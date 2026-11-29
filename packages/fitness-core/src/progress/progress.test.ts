@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { fromKilograms, grams, reps } from '../measures/units';
 import type { LoggedSet } from '../records/sets';
-import { change, sessionSeries, weeklyCounts, weeklyVolume } from './progress';
+import { change, sessionSeries, weeklyBodyweight, weeklyCounts, weeklyVolume, weighInDue } from './progress';
 
 let n = 0;
 function set(sessionId: string, date: string, kg: string, count: number, extra: Partial<LoggedSet> = {}): LoggedSet {
@@ -126,5 +126,36 @@ describe('weeklyCounts', () => {
       { weekStart: '2026-11-16', count: 0 },
       { weekStart: '2026-11-23', count: 2 },
     ]);
+  });
+});
+
+describe('weeklyBodyweight()', () => {
+  const r = (measuredOn: string, kg: number) => ({ measuredOn, weight: grams(kg * 1000) });
+
+  it('one point per week, oldest first, with gaps left empty', () => {
+    // 2026-11-30 is a Monday.
+    const out = weeklyBodyweight([r('2026-11-16', 80), r('2026-11-30', 79)], '2026-12-02', 3);
+    expect(out.map((w) => w.weekStart)).toEqual(['2026-11-16', '2026-11-23', '2026-11-30']);
+    expect(out.map((w) => w.weight)).toEqual([80_000, null, 79_000]);
+  });
+
+  it('keeps the earliest reading of a week, the comparable weigh-in', () => {
+    const out = weeklyBodyweight([r('2026-12-02', 78), r('2026-11-30', 79)], '2026-12-02', 1);
+    expect(out[0]).toMatchObject({ weight: 79_000, measuredOn: '2026-11-30' });
+  });
+
+  it('ignores readings outside the window', () => {
+    const out = weeklyBodyweight([r('2026-01-05', 90)], '2026-12-02', 2);
+    expect(out.every((w) => w.weight === null)).toBe(true);
+  });
+});
+
+describe('weighInDue()', () => {
+  const r = (measuredOn: string) => ({ measuredOn, weight: grams(80_000) });
+  it('due on Monday with nothing logged this week', () => {
+    expect(weighInDue([r('2026-11-23')], '2026-11-30')).toBe(true);
+  });
+  it('not due once this week has a reading', () => {
+    expect(weighInDue([r('2026-11-30')], '2026-12-03')).toBe(false);
   });
 });
