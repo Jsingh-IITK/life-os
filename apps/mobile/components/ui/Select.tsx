@@ -84,7 +84,11 @@ function OptionChip({
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
       accessibilityRole="radio"
-      accessibilityState={{ selected }}
+      // A radio's state is "checked". `selected` alone is dropped by React
+      // Native Web for this role, which left the chosen option visible only
+      // as a colour and unannounced to screen readers.
+      accessibilityState={{ checked: selected, selected }}
+      aria-checked={selected}
       accessibilityLabel={hint ? `${label}, ${hint}` : label}
       style={[
         styles.chip,

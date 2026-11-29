@@ -155,6 +155,111 @@ try {
   await page.waitForTimeout(4000);
   record('reloading on a protected route stays there', page.url().includes('/finance'), page.url());
 
+  // --- assistant: message → filled-in draft → saved → in history ----------
+  // Exercises the flow end to end against the real backend: Edge Function
+  // routing, the rule-based engine, validation, auto-filled category and
+  // default account, confirm_ai_draft, and the history list. The run deletes
+  // what it saves, so the QA account does not accumulate entries.
+  const textOf = (locator) => locator.innerText().catch(() => '');
+  /** Labels of the selected option(s) in a Select, found by its group label. */
+  const selectedIn = (groupLabel) =>
+    page.evaluate((label) => {
+      const group = document.querySelector(`[role="radiogroup"][aria-label="${label}"]`);
+      if (!group) return null;
+      return [...group.querySelectorAll('[role="radio"]')]
+        .filter((el) => el.getAttribute('aria-selected') === 'true' || el.getAttribute('aria-checked') === 'true')
+        .map((el) => el.textContent.trim());
+    }, groupLabel);
+
+  // A fresh QA account first needs a chart of accounts (one tap, no amounts).
+  await page.goto(`${BASE}/finance`, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(2500);
+  const setup = page.getByRole('button', { name: 'Create my accounts' });
+  if (await setup.isVisible().catch(() => false)) {
+    await setup.click();
+    await setup.waitFor({ state: 'detached', timeout: 15000 }).catch(() => {});
+    await page.waitForTimeout(1500);
+  }
+  record(
+    'QA account has a chart of accounts',
+    !(await setup.isVisible().catch(() => false)),
+  );
+
+  // A default account is the user's choice; make one if there is none.
+  await page.goto(`${BASE}/accounts`, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(2500);
+  const hasDefault = () => page.getByText('✓ Default').first().isVisible().catch(() => false);
+  if (!(await hasDefault())) {
+    await page.getByRole('button', { name: /^Make .* the default account$/ }).first().click();
+    await page.waitForTimeout(2000);
+  }
+  record('an account can be made the default', await hasDefault());
+  await page.goto(`${BASE}/assistant`, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(3000);
+  const message = page.getByLabel('Message', { exact: true });
+  const ask = async (text, expected) => {
+    await message.fill(text);
+    await page.getByRole('button', { name: 'Read it' }).click();
+    await page.getByText(expected).first().waitFor({ timeout: 20000 }).catch(() => {});
+  };
+
+  await ask('bench 60kg x 8', /not built yet/);
+  record(
+    'assistant refuses a workout instead of reading it as money',
+    await page.getByText(/not built yet/).isVisible().catch(() => false),
+  );
+
+  await ask('500 for gym', 'Check this expense');
+  const draftVisible = await page.getByText('Check this expense').isVisible().catch(() => false);
+  record('assistant turns "500 for gym" into a draft', draftVisible);
+  record(
+    'the draft amount is exactly ₹500',
+    await page.getByText('₹500', { exact: true }).isVisible().catch(() => false),
+  );
+  const category = await selectedIn('Category');
+  record(
+    'the category is picked automatically',
+    JSON.stringify(category) === JSON.stringify(['Gym & boxing']),
+    JSON.stringify(category),
+  );
+  const account = (await selectedIn('Paid from')) ?? (await selectedIn('Charged to'));
+  // Only the default account carries the "(default)" suffix.
+  record(
+    'the default account is pre-selected',
+    account?.length === 1 && account[0].endsWith('(default)'),
+    JSON.stringify(account),
+  );
+
+  await page.getByRole('button', { name: 'Save expense' }).click();
+  await page.getByText(/^Saved ₹500/).waitFor({ timeout: 15000 }).catch(() => {});
+  record('saving needs no further input', await page.getByText(/^Saved ₹500/).isVisible().catch(() => false));
+
+  await page.goto(`${BASE}/transactions`, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(3000);
+  const savedRow = page.getByRole('button', { name: /^Gym & boxing/ }).first();
+  const rowText = await textOf(savedRow);
+  record(
+    'the saved expense appears in history as money out',
+    rowText.includes('−₹500'),
+    rowText.replace(/\s+/g, ' ').slice(0, 80),
+  );
+
+  // Clean up through the UI: delete is soft and reversible by design.
+  if (rowText.includes('−₹500')) {
+    await savedRow.click();
+    await page.waitForTimeout(2000);
+    await page.getByRole('button', { name: 'Delete transaction' }).click();
+    await page.getByRole('button', { name: 'Yes, delete' }).click();
+    await page.waitForTimeout(2500);
+  }
+  record(
+    'the test expense is cleaned up',
+    !(await page.getByRole('button', { name: /^Gym & boxing/ }).first().isVisible().catch(() => false)),
+  );
+  // History is a stack screen without the sidebar; later checks need a tab.
+  await page.goto(`${BASE}/finance`, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(2500);
+
   // --- design system -------------------------------------------------------
   // Backgrounds live on nested surfaces, not the shell root, so assert the
   // expected token colour appears somewhere in the rendered tree.
