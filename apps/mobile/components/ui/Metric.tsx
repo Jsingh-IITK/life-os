@@ -1,25 +1,38 @@
 import { StyleSheet, View } from 'react-native';
 
+import { Sparkline } from '@/components/charts/Sparkline';
 import { Card } from '@/components/ui/Card';
 import { Text } from '@/components/ui/Text';
+import { useColors } from '@/design/theme';
 import { space } from '@/design/tokens';
 
 export interface MetricProps {
   label: string;
   /** Preformatted — formatting belongs to the core packages, not the UI. */
   value: string;
-  /** Change indicator, e.g. "+6.8%". */
+  /** Change, preformatted with its symbol, e.g. "▲ +2.5kg". */
   delta?: string;
-  deltaTone?: 'success' | 'danger' | 'textMuted';
+  /** Direction of the change; drawn as a pill so it never relies on colour alone. */
+  deltaTone?: 'up' | 'down' | 'flat';
   /**
    * Marks a derived figure. The PRD requires estimates be distinguishable from
    * actuals, so this renders as visible text rather than only a style change.
    */
   estimate?: boolean;
+  /** One short line under the value. */
   footnote?: string;
+  /** Values over time, oldest first, drawn as a sparkline beside the value. */
+  trend?: readonly number[];
 }
 
-export function Metric({ label, value, delta, deltaTone = 'textMuted', estimate, footnote }: MetricProps) {
+/**
+ * The stat tile (Direction B "Metric"): a label, one big figure, an optional
+ * change pill and sparkline. Says one thing at a glance.
+ */
+export function Metric({ label, value, delta, deltaTone = 'flat', estimate, footnote, trend }: MetricProps) {
+  const colors = useColors();
+  const pillBg = deltaTone === 'up' ? colors.brandSubtle : colors.surfaceSecondary;
+
   return (
     <Card variant="metric" style={styles.card}>
       <View style={styles.labelRow}>
@@ -33,18 +46,23 @@ export function Metric({ label, value, delta, deltaTone = 'textMuted', estimate,
         ) : null}
       </View>
 
-      <Text variant="metric" tabular>
-        {value}
-      </Text>
+      <View style={styles.valueRow}>
+        <Text variant="metric" tabular style={styles.value} numberOfLines={1}>
+          {value}
+        </Text>
+        {trend && trend.length >= 2 ? <Sparkline values={trend} /> : null}
+      </View>
 
       {delta ? (
-        <Text variant="caption" color={deltaTone} tabular>
-          {delta}
-        </Text>
+        <View style={[styles.pill, { backgroundColor: pillBg }]}>
+          <Text variant="caption" color={deltaTone === 'up' ? 'textPrimary' : 'textSecondary'} tabular>
+            {delta}
+          </Text>
+        </View>
       ) : null}
 
       {footnote ? (
-        <Text variant="caption" color="textSecondary">
+        <Text variant="caption" color="textSecondary" numberOfLines={1}>
           {footnote}
         </Text>
       ) : null}
@@ -55,4 +73,7 @@ export function Metric({ label, value, delta, deltaTone = 'textMuted', estimate,
 const styles = StyleSheet.create({
   card: { gap: space[1], minWidth: 0 },
   labelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: space[2] },
+  valueRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[2] },
+  value: { flexShrink: 1 },
+  pill: { alignSelf: 'flex-start', borderRadius: 999, paddingVertical: 2, paddingHorizontal: space[2] },
 });

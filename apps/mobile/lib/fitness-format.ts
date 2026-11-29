@@ -109,3 +109,15 @@ export function formatEstimate(estimate: number): string {
   const rounded = Math.round(estimate / 100) * 100;
   return Measures.formatWeight(Measures.grams(rounded));
 }
+
+/** "28 Nov": compact x-axis label for a calendar date. */
+export function shortDay(iso: string): string {
+  const [, m, d] = iso.split('-').map(Number);
+  return m && d ? `${d} ${MONTHS[m - 1]}` : iso;
+}
+
+/** Axis and tooltip label for a weight in grams: "22.5kg". */
+export const kg = (g: number) => Measures.formatWeight(Measures.grams(Math.max(0, Math.round(g))));
+
+/** Axis and tooltip label for a volume in grams: "675kg" or "1.2t". */
+export const volumeLabel = (g: number) => Measures.formatVolume(Measures.grams(Math.max(0, Math.round(g))));

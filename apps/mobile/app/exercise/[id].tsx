@@ -1,22 +1,25 @@
-import { Measures, Records } from '@life-os/fitness-core';
+import { Measures, Progress, Records } from '@life-os/fitness-core';
 import { useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { Badge, Card, ErrorState, LoadingState, Screen, SectionHead, Text } from '@/components/ui';
+import { ColumnChart, LineChart } from '@/components/charts';
+import { Button, Card, ErrorState, Grid, LoadingState, Metric, Screen, SectionHead, Text } from '@/components/ui';
 import { fontFamily, space } from '@/design/tokens';
-import { dayLabel, formatEstimate, nextTarget, setsLine, volumeOf } from '@/lib/fitness-format';
+import { dayLabel, formatEstimate, kg, nextTarget, setsLine, shortDay, volumeLabel } from '@/lib/fitness-format';
 import { useExercise, useExerciseHistory } from '@/lib/queries/fitness';
 
 /**
- * One exercise over time: what to lift next, personal records, and every
- * session with its change from the one before. This is where progressive
- * overload is visible. Every figure comes from fitness-core.
+ * One exercise over time, as pictures: the top set's weight, the reps done
+ * at it against the target range, and volume, per session. Every figure is
+ * from fitness-core's Progress series; this screen only draws them.
  */
 export default function ExerciseProgressScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const exerciseId = typeof id === 'string' ? id : '';
   const exercise = useExercise(exerciseId);
   const history = useExerciseHistory(exerciseId ? [exerciseId] : []);
+  const [showSessions, setShowSessions] = useState(false);
 
   if (exercise.isPending || history.isPending) {
     return (
@@ -41,157 +44,175 @@ export default function ExerciseProgressScreen() {
 
   const sets = history.data[exerciseId] ?? [];
   const prescription = exercise.data.prescription;
+  const series = Progress.sessionSeries(sets);
   const records = Records.personalRecords(sets);
+  const first = series[0];
+  const last = series[series.length - 1];
   const target = prescription ? nextTarget(prescription, sets) : null;
+  const range = prescription
+    ? prescription.repMin === prescription.repMax
+      ? `${prescription.repMin}`
+      : `${prescription.repMin}–${prescription.repMax}`
+    : null;
 
-  // One entry per session, oldest first so each can be compared with the one before.
-  const bySession = new Map<string, Records.LoggedSet[]>();
-  for (const s of Records.chronological(sets)) {
-    bySession.set(s.sessionId, [...(bySession.get(s.sessionId) ?? []), s]);
-  }
-  const sessions = [...bySession.values()]
-    .map((list) => {
-      const working = list.filter(Records.isWorkingSet);
-      const top = Records.personalRecords(list).heaviest;
-      return { date: list[0]!.performedOn, list, working, top };
-    })
-    .filter((s) => s.working.length > 0);
-
-  const rows = sessions
-    .map((s, i) => {
-      const prev = sessions[i - 1];
-      // Reps done at the session's top load: same weight with more reps is
-      // progress too, and must not read as standing still.
-      const repsAt = (x: typeof s) =>
-        x.top ? x.working.filter((w) => Records.effectiveLoad(w) === x.top!.load).reduce((n, w) => n + w.reps, 0) : 0;
-      let change: { label: string; tone: 'success' | 'warning' | 'neutral' } | null = null;
-      if (s.top && prev?.top) {
-        if (s.top.load > prev.top.load) {
-          change = { label: `▲ +${Measures.formatWeight(Measures.grams(s.top.load - prev.top.load))}`, tone: 'success' };
-        } else if (s.top.load < prev.top.load) {
-          change = { label: `▼ −${Measures.formatWeight(Measures.grams(prev.top.load - s.top.load))}`, tone: 'warning' };
-        } else {
-          const diff = repsAt(s) - repsAt(prev);
-          const at = Measures.formatWeight(s.top.load);
-          change =
-            diff > 0
-              ? { label: `▲ ${at} · +${diff} rep${diff === 1 ? '' : 's'}`, tone: 'success' }
-              : diff < 0
-                ? { label: `▼ ${at} · ${diff} rep${diff === -1 ? '' : 's'}`, tone: 'warning' }
-                : { label: `= ${at} · same reps`, tone: 'neutral' };
-        }
-      }
-      return { ...s, change };
-    })
-    .reverse();
+  const sinceFirst = first && last && series.length > 1 ? Progress.change(first, last) : null;
+  const delta = sinceFirst
+    ? sinceFirst.load !== 0
+      ? { text: `${sinceFirst.load > 0 ? '▲ +' : '▼ −'}${kg(Math.abs(sinceFirst.load))} since first`, tone: sinceFirst.load > 0 ? ('up' as const) : ('down' as const) }
+      : sinceFirst.repsAtSameLoad
+        ? {
+            text: `${sinceFirst.repsAtSameLoad > 0 ? '▲ +' : '▼ '}${sinceFirst.repsAtSameLoad} reps since first`,
+            tone: sinceFirst.repsAtSameLoad > 0 ? ('up' as const) : ('down' as const),
+          }
+        : { text: '= no change', tone: 'flat' as const }
+    : null;
 
   const subtitle = prescription
-    ? `Usually ${prescription.targetSets} × ${prescription.repMin === prescription.repMax ? prescription.repMin : `${prescription.repMin}–${prescription.repMax}`}${prescription.template ? ` in ${prescription.template}` : ''}`
+    ? `${prescription.targetSets} × ${range}${prescription.template ? ` · ${prescription.template}` : ''}`
     : undefined;
+
+  if (!last) {
+    return (
+      <Screen eyebrow="EXERCISE" title={exercise.data.name} subtitle={subtitle}>
+        <Card style={styles.panel}>
+          <Text variant="cardHeading">No sessions yet</Text>
+          <Text variant="secondary" color="textSecondary">
+            Finish a workout with this exercise and its progress appears here.
+          </Text>
+        </Card>
+      </Screen>
+    );
+  }
+
+  const weightSummary =
+    series.length > 1
+      ? `Top set weight over ${series.length} sessions, from ${kg(first!.topLoad)} to ${kg(last.topLoad)}.`
+      : `One session so far, at ${kg(last.topLoad)}.`;
 
   return (
     <Screen eyebrow="EXERCISE" title={exercise.data.name} subtitle={subtitle}>
-      <Card style={styles.panel}>
-        <SectionHead title="Next time" />
-        <Text variant="secondary">
-          {target ?? (sessions.length === 0 ? 'Log this exercise once and a target appears here.' : 'Keep logging to get a target.')}
-        </Text>
-      </Card>
+      <Grid columns={3}>
+        <Metric
+          label="Top set"
+          value={`${kg(last.topLoad)} × ${last.bestRepsAtTop}`}
+          delta={delta?.text}
+          deltaTone={delta?.tone}
+          trend={series.map((p) => p.topLoad)}
+        />
+        <Metric
+          label="Est. 1RM"
+          estimate
+          value={records.bestEstimatedOneRepMax ? formatEstimate(records.bestEstimatedOneRepMax.estimate) : '—'}
+          footnote={records.bestEstimatedOneRepMax ? `Best, ${shortDay(records.bestEstimatedOneRepMax.performedOn)}` : undefined}
+          trend={series.map((p) => p.bestE1rm)}
+        />
+        <Metric
+          label="Heaviest"
+          value={records.heaviest ? kg(records.heaviest.load) : '—'}
+          footnote={records.heaviest ? `First on ${shortDay(records.heaviest.performedOn)}` : undefined}
+        />
+      </Grid>
 
-      <Card style={styles.panel}>
-        <SectionHead title="Personal records" subtitle="From finished workouts" />
-        {records.heaviest ? (
-          <View style={styles.records}>
-            <Record
-              label="Heaviest weight"
-              value={Measures.formatWeight(records.heaviest.load)}
-              date={records.heaviest.performedOn}
-              note="first lifted"
+      {target ? (
+        <Card style={styles.next}>
+          <Text variant="caption" color="textSecondary" style={styles.nextLabel}>
+            NEXT TIME
+          </Text>
+          <Text variant="secondary" style={styles.strong}>
+            {target}
+          </Text>
+        </Card>
+      ) : null}
+
+      {series.length > 1 ? (
+        <>
+          <Card style={styles.panel}>
+            <SectionHead title="Weight" />
+            <LineChart
+              points={series.map((p) => ({ label: shortDay(p.date), value: p.topLoad }))}
+              format={kg}
+              seriesLabel="Top set"
+              accessibilityLabel={weightSummary}
             />
-            {(() => {
-              // Most reps ever at the heaviest weight: the record that moves while the weight holds.
-              const best = records.repsAtLoad.get(records.heaviest.load);
-              return best ? (
-                <Record
-                  label="Best at that weight"
-                  value={`${Measures.formatWeight(best.load)} × ${best.reps}`}
-                  date={best.performedOn}
-                />
-              ) : null;
-            })()}
-            {records.bestEstimatedOneRepMax ? (
-              <Record
-                label="Estimated 1RM (Epley)"
-                value={formatEstimate(records.bestEstimatedOneRepMax.estimate)}
-                date={records.bestEstimatedOneRepMax.performedOn}
+          </Card>
+
+          <Grid columns={2}>
+            <Card style={styles.panel}>
+              <SectionHead title="Reps at top weight" />
+              <ColumnChart
+                columns={series.map((p) => ({
+                  label: shortDay(p.date),
+                  title: `${dayLabel(p.date)} at ${kg(p.topLoad)}`,
+                  value: p.repsAtTop,
+                }))}
+                format={(v) => `${Math.round(v)}`}
+                band={
+                  prescription
+                    ? {
+                        from: prescription.repMin * prescription.targetSets,
+                        to: prescription.repMax * prescription.targetSets,
+                        label: 'target',
+                      }
+                    : undefined
+                }
+                accessibilityLabel={`Total reps at the top weight per session, latest ${last.repsAtTop}${prescription ? `, target ${prescription.repMin * prescription.targetSets} to ${prescription.repMax * prescription.targetSets}` : ''}.`}
               />
-            ) : null}
-            {records.bestSessionVolume ? (
-              <Record
-                label="Most volume in a session"
-                value={Measures.formatVolume(records.bestSessionVolume.volume)}
-                date={records.bestSessionVolume.performedOn}
+            </Card>
+            <Card style={styles.panel}>
+              <SectionHead title="Volume" />
+              <ColumnChart
+                columns={series.map((p) => ({ label: shortDay(p.date), title: dayLabel(p.date), value: p.volume }))}
+                format={volumeLabel}
+                accessibilityLabel={`Volume per session, latest ${volumeLabel(last.volume)}.`}
               />
-            ) : null}
-          </View>
-        ) : (
-          <Text variant="caption" color="textSecondary">
-            No finished workouts with this exercise yet.
-          </Text>
-        )}
-      </Card>
+            </Card>
+          </Grid>
+        </>
+      ) : (
+        <Text variant="caption" color="textSecondary">
+          Charts appear after a second session.
+        </Text>
+      )}
 
       <Card style={styles.panel}>
-        <SectionHead title="History" subtitle="Each session, newest first, compared with the one before" />
-        {rows.length === 0 ? (
-          <Text variant="caption" color="textSecondary">
-            Nothing logged yet.
-          </Text>
-        ) : (
-          rows.map((r) => (
-            <View key={r.date + r.list[0]!.sessionId} style={styles.session}>
-              <View style={styles.sessionHead}>
-                <Text variant="secondary" style={styles.date}>
-                  {dayLabel(r.date)}
-                </Text>
-                {r.change ? <Badge label={r.change.label} tone={r.change.tone} /> : <Badge label="First session" />}
-              </View>
-              <Text variant="secondary" tabular>
-                {setsLine(r.list)}
-              </Text>
-              <Text variant="caption" color="textSecondary">
-                {volumeOf(r.list)} volume
-              </Text>
-            </View>
-          ))
-        )}
+        <SectionHead
+          title="Sessions"
+          trailing={
+            <Button
+              label={showSessions ? 'Hide' : `Show ${series.length}`}
+              variant="ghost"
+              size="small"
+              onPress={() => setShowSessions((v) => !v)}
+            />
+          }
+        />
+        {showSessions
+          ? [...series].reverse().map((p) => {
+              const sessionSets = sets.filter((s) => s.sessionId === p.sessionId);
+              return (
+                <View key={p.sessionId} style={styles.session}>
+                  <Text variant="secondary" style={styles.strong}>
+                    {dayLabel(p.date)}
+                  </Text>
+                  <Text variant="secondary" tabular>
+                    {setsLine(sessionSets)}
+                  </Text>
+                  <Text variant="caption" color="textSecondary" tabular>
+                    {Measures.formatVolume(p.volume)}
+                  </Text>
+                </View>
+              );
+            })
+          : null}
       </Card>
     </Screen>
   );
 }
 
-function Record({ label, value, date, note }: { label: string; value: string; date: string; note?: string }) {
-  return (
-    <View style={styles.record}>
-      <Text variant="caption" color="textSecondary">
-        {label}
-      </Text>
-      <Text variant="sectionHeading" tabular>
-        {value}
-      </Text>
-      <Text variant="caption" color="textSecondary">
-        {note ? `${note} ` : ''}
-        {dayLabel(date)}
-      </Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   panel: { gap: space[2] },
-  records: { flexDirection: 'row', flexWrap: 'wrap', gap: space[5] },
-  record: { gap: 2, minWidth: 140 },
-  session: { gap: 2, paddingVertical: space[2] },
-  sessionHead: { flexDirection: 'row', alignItems: 'center', gap: space[2], justifyContent: 'space-between' },
-  date: { fontFamily: fontFamily.semibold },
+  next: { gap: 2 },
+  nextLabel: { fontFamily: fontFamily.semibold, letterSpacing: 0.8 },
+  strong: { fontFamily: fontFamily.semibold },
+  session: { flexDirection: 'row', flexWrap: 'wrap', gap: space[3], alignItems: 'baseline', paddingVertical: space[2] },
 });
