@@ -10,4 +10,5 @@ export * as Measures from './measures/index';
 export * as Records from './records/index';
 export * as Progression from './progression/index';
 export * as Consistency from './consistency/index';
+export * as Progress from './progress/index';
 export type { Grams, Metres, Reps, Seconds } from './measures/units';
