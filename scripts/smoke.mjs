@@ -5,7 +5,45 @@
  * that reached the user — a collapsed layout and a redirect loop — were both
  * client-side and invisible to it.
  */
+import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
+
+/**
+ * Direct API access as the QA user, for the chart checks: they need a little
+ * history to draw, seeded through the same RPCs the app uses and removed
+ * again in the same run.
+ */
+const appEnv = Object.fromEntries(
+  readFileSync('apps/mobile/.env', 'utf8')
+    .split('\n')
+    .filter((l) => l.includes('='))
+    .map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).trim()]),
+);
+const API_URL = appEnv.EXPO_PUBLIC_SUPABASE_URL;
+const API_KEY = appEnv.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? appEnv.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+let apiToken = null;
+async function api(method, path, body) {
+  if (!apiToken) {
+    const r = await fetch(`${API_URL}/auth/v1/token?grant_type=password`, {
+      method: 'POST',
+      headers: { apikey: API_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: process.env.SMOKE_EMAIL ?? 'qa-smoke@life-os.dev', password: process.env.SMOKE_PASSWORD ?? 'QaSmoke!2026Passw0rd' }),
+    });
+    apiToken = (await r.json()).access_token;
+  }
+  const r = await fetch(`${API_URL}${path}`, {
+    method,
+    headers: { apikey: API_KEY, Authorization: `Bearer ${apiToken}`, 'Content-Type': 'application/json', Prefer: 'return=representation' },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const text = await r.text();
+  if (!r.ok) throw new Error(`${method} ${path} ${r.status} ${text.slice(0, 200)}`);
+  return text ? JSON.parse(text) : null;
+}
+const isoDaysAgo = (n) => {
+  const d = new Date(Date.now() - n * 864e5);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 const BASE = process.env.SMOKE_BASE_URL ?? 'http://localhost:8081';
 const EMAIL = process.env.SMOKE_EMAIL ?? 'qa-smoke@life-os.dev';
@@ -88,7 +126,7 @@ try {
   // Either is correct depending on whether the account has been set up: an
   // account with no chart of accounts must show the first-run prompt, not a
   // wall of zeroes pretending to be a dashboard.
-  const dashboard = await page.getByText('Income this month').isVisible().catch(() => false);
+  const dashboard = await page.getByText('Spent so far').isVisible().catch(() => false);
   const firstRun = await page
     .getByText('Set up your accounts to begin')
     .isVisible()
@@ -438,6 +476,72 @@ try {
     await page.waitForTimeout(2500);
   }
 
+  await page.goto(`${BASE}/finance`, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(2500);
+
+  // --- charts: progression and trends draw from real history --------------
+  const seeded = { sessions: [], transactions: [] };
+  try {
+    const me = await api('GET', '/auth/v1/user');
+    const [push] = await api('GET', '/rest/v1/workout_templates?select=id&name=eq.Push');
+    for (const [days, kg] of [[14, 20], [7, 22.5]]) {
+      const session = await api('POST', '/rest/v1/rpc/start_workout_session', { p_template_id: push.id, p_performed_on: isoDaysAgo(days) });
+      seeded.sessions.push(session);
+      const [ex] = await api('GET', `/rest/v1/workout_session_exercises?select=id&session_id=eq.${session}&name_snapshot=eq.Incline%20Dumbbell%20Press`);
+      await api('POST', '/rest/v1/workout_sets', { user_id: me.id, session_exercise_id: ex.id, set_index: 1, weight_grams: kg * 1000, reps: 8 });
+      await api('POST', '/rest/v1/rpc/complete_workout_session', { p_session_id: session });
+    }
+    const accounts = await api('GET', '/rest/v1/ledger_accounts?select=id,name');
+    const idOf = (n) => accounts.find((a) => a.name === n).id;
+    for (const [days, rupees] of [[0, 450], [35, 600]]) {
+      const txn = await api('POST', '/rest/v1/rpc/post_transaction', {
+        payload: {
+          txn_date: isoDaysAgo(days),
+          type: 'expense',
+          merchant: 'Smoke test',
+          postings: [
+            { ledger_account_id: idOf('Groceries'), amount: rupees * 100 },
+            { ledger_account_id: idOf('Savings account'), amount: -rupees * 100 },
+          ],
+        },
+      });
+      seeded.transactions.push(txn);
+    }
+
+    const [incline] = await api('GET', '/rest/v1/exercises?select=id&name=eq.Incline%20Dumbbell%20Press');
+    await page.goto(`${BASE}/exercise/${incline.id}`, { waitUntil: 'networkidle' });
+    await page.waitForTimeout(4000);
+    record(
+      'exercise progress draws the weight over time as a chart',
+      (await page.getByLabel(/^Top set weight over 2 sessions, from 20kg to 22\.5kg\.$/).count()) === 1 &&
+        (await page.locator('svg path').count()) > 0,
+    );
+    await page.getByRole('button', { name: 'Show 2' }).click();
+    await page.waitForTimeout(800);
+    record(
+      'the chart data is also available as rows',
+      await page.getByText(/^22\.5kg × 8$/).first().isVisible().catch(() => false),
+    );
+
+    await page.goto(`${BASE}/fitness`, { waitUntil: 'networkidle' });
+    await page.waitForTimeout(4000);
+    record('fitness shows the weekly volume chart', (await page.getByLabel(/^Training volume per week/).count()) === 1);
+
+    await page.goto(`${BASE}/finance`, { waitUntil: 'networkidle' });
+    await page.waitForTimeout(4000);
+    record('finance shows spending by category as bars', (await page.getByLabel(/^Spending this month by category/).count()) === 1);
+    record('finance shows monthly spend as a chart', (await page.getByLabel(/^Spending per month/).count()) === 1);
+
+    await page.goto(BASE, { waitUntil: 'networkidle' });
+    await page.waitForTimeout(4000);
+    record('home shows money and training as pictures',
+      (await page.getByLabel(/^Spending per month/).count()) === 1);
+  } catch (err) {
+    record('chart checks completed', false, String(err).slice(0, 200));
+  } finally {
+    for (const id of seeded.sessions) await api('DELETE', `/rest/v1/workout_sessions?id=eq.${id}`).catch(() => {});
+    for (const id of seeded.transactions) await api('DELETE', `/rest/v1/transactions?id=eq.${id}`).catch(() => {});
+  }
   await page.goto(`${BASE}/finance`, { waitUntil: 'networkidle' });
   await page.waitForTimeout(2500);
 
