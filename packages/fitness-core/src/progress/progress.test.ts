@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { fromKilograms, grams, reps } from '../measures/units';
 import type { LoggedSet } from '../records/sets';
-import { change, sessionSeries, weeklyVolume } from './progress';
+import { change, sessionSeries, weeklyCounts, weeklyVolume } from './progress';
 
 let n = 0;
 function set(sessionId: string, date: string, kg: string, count: number, extra: Partial<LoggedSet> = {}): LoggedSet {
@@ -115,5 +115,16 @@ describe('weeklyVolume', () => {
 
   it('rejects a nonsense window', () => {
     expect(() => weeklyVolume(sets, '2026-11-29', 0)).toThrow();
+  });
+});
+
+describe('weeklyCounts', () => {
+  it('counts items per week, oldest first, with empty weeks as zero', () => {
+    const counts = weeklyCounts(['2026-11-24', '2026-11-26', '2026-11-10', '2026-09-01'], '2026-11-29', 3);
+    expect(counts).toEqual([
+      { weekStart: '2026-11-09', count: 1 },
+      { weekStart: '2026-11-16', count: 0 },
+      { weekStart: '2026-11-23', count: 2 },
+    ]);
   });
 });

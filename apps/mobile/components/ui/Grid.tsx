@@ -1,3 +1,4 @@
+import { Children } from 'react';
 import { StyleSheet, View, type ViewProps } from 'react-native';
 
 import { useLayout } from '@/design/theme';
@@ -30,13 +31,13 @@ export function Grid({ columns, style, children, ...rest }: GridProps) {
     <View style={[styles.grid, style]} {...rest}>
       {/* The negative-margin trick keeps gutters even without gap support
           differences between platforms biting. */}
-      {Array.isArray(children)
-        ? children.map((child, i) => (
-            <View key={i} style={[styles.cell, { flexBasis: basis, maxWidth: basis }]}>
-              {child}
-            </View>
-          ))
-        : children}
+      {/* Flattened: children built from several lists (a .map() beside
+          placeholders) must each get a cell, not share one. */}
+      {Children.toArray(children).map((child, i) => (
+        <View key={i} style={[styles.cell, { flexBasis: basis, maxWidth: basis }]}>
+          {child}
+        </View>
+      ))}
     </View>
   );
 }

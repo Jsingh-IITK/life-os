@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { ColumnChart, Sparkline } from '@/components/charts';
 import { ScheduleRow } from '@/components/fitness/ScheduleRow';
 import {
   Button,
@@ -22,7 +23,7 @@ import {
 } from '@/components/ui';
 import { useColors } from '@/design/theme';
 import { fontFamily, radius, space } from '@/design/tokens';
-import { ACTIVITY_LABELS, dayLabel, setsLine } from '@/lib/fitness-format';
+import { ACTIVITY_LABELS, dayLabel, kg, setsLine, shortDay, volumeLabel } from '@/lib/fitness-format';
 import {
   type ConditioningActivity,
   type DiaryEntry,
@@ -34,6 +35,7 @@ import {
   useSeedProgramme,
   useSkipDay,
   useStartSession,
+  useTrainingOverview,
   useTrainingPlan,
   useUnskipDay,
   useWorkoutDiary,
@@ -69,7 +71,7 @@ function planDayDetail(day: PlanDay | undefined): string | undefined {
   if (!day) return undefined;
   switch (day.kind) {
     case 'gym':
-      return day.exerciseCount !== null ? `${day.exerciseCount} exercises · ${day.workingSets} working sets` : 'Gym';
+      return day.workingSets !== null ? `${day.workingSets} sets` : 'Gym';
     case 'striking':
       return 'Striking';
     case 'optional':
@@ -88,6 +90,7 @@ export default function FitnessScreen() {
   const plan = useTrainingPlan();
   const templates = useWorkoutTemplates();
   const diary = useWorkoutDiary(60);
+  const overview = useTrainingOverview(8);
   const seed = useSeedProgramme();
   const start = useStartSession();
   const skip = useSkipDay();
@@ -263,28 +266,86 @@ export default function FitnessScreen() {
       <Grid columns={3}>
         <Metric
           label="Sessions this week"
-          value={summary.planned > 0 ? `${summary.done} of ${summary.planned}` : '—'}
-          footnote={
-            [summary.missed ? `${summary.missed} missed` : null, summary.remaining ? `${summary.remaining} to go` : null]
-              .filter(Boolean)
-              .join(' · ') || (summary.planned > 0 ? 'On track' : 'Plan starts this week')
-          }
+          value={summary.planned > 0 ? `${summary.done} / ${summary.planned}` : '—'}
+          footnote={summary.missed ? `${summary.missed} missed` : summary.remaining ? `${summary.remaining} to go` : undefined}
+          trend={overview.data?.weeklySessions.map((w) => w.count)}
         />
         <Metric
           label="Volume this week"
           value={weekSets.length > 0 ? Measures.formatVolume(weekVolume) : '—'}
-          footnote={weekSets.length > 0 ? `${weekSets.length} working sets` : 'Nothing lifted yet this week'}
+          footnote={weekSets.length > 0 ? `${weekSets.length} working sets` : undefined}
+          trend={overview.data?.weeklyVolume.map((w) => w.volume)}
         />
         <Metric
           label="Last 4 weeks"
           value={diary.isSuccess ? String(recentCount) : '—'}
-          footnote="Workouts and sessions logged"
+          footnote="sessions"
         />
       </Grid>
 
+      {overview.data && overview.data.weeklyVolume.some((w) => w.volume > 0) ? (
+        <Card style={styles.panel}>
+          <SectionHead title="Weekly volume" />
+          <ColumnChart
+            columns={overview.data.weeklyVolume.map((w) => ({
+              label: shortDay(w.weekStart),
+              title: `Week of ${shortDay(w.weekStart)}`,
+              value: w.volume,
+            }))}
+            format={volumeLabel}
+            height={170}
+            accessibilityLabel={`Training volume per week for the last ${overview.data.weeklyVolume.length} weeks; this week ${volumeLabel(overview.data.weeklyVolume[overview.data.weeklyVolume.length - 1]!.volume)}.`}
+          />
+        </Card>
+      ) : null}
+
+      {overview.data && overview.data.highlights.length > 0 ? (
+        <Card style={styles.panel}>
+          <SectionHead title="Strength" />
+          <Grid columns={3}>
+            {overview.data.highlights.slice(0, 3).map((h) => {
+              const last = h.series[h.series.length - 1]!;
+              const first = h.series[0]!;
+              const gained = last.topLoad - first.topLoad;
+              return (
+                <Pressable
+                  key={h.exerciseId}
+                  accessibilityRole="link"
+                  accessibilityLabel={`${h.name}: top set ${kg(last.topLoad)} by ${last.bestRepsAtTop}. Open progress.`}
+                  onPress={() => router.push(`/exercise/${h.exerciseId}`)}
+                  style={({ pressed }) => [
+                    styles.lift,
+                    { borderColor: colors.borderPrimary, backgroundColor: pressed ? colors.surfaceSecondary : colors.surfacePrimary },
+                  ]}>
+                  <Text variant="caption" color="textSecondary" numberOfLines={1}>
+                    {h.name}
+                  </Text>
+                  <View style={styles.liftRow}>
+                    <Text variant="sectionHeading" tabular>
+                      {kg(last.topLoad)} × {last.bestRepsAtTop}
+                    </Text>
+                    <Sparkline values={h.series.map((p) => p.topLoad)} width={72} height={28} />
+                  </View>
+                  <Text variant="caption" color={gained > 0 ? 'textPrimary' : 'textSecondary'}>
+                    {gained > 0 ? `▲ +${kg(gained)}` : gained < 0 ? `▼ −${kg(-gained)}` : '= same weight'} · {h.series.length} sessions
+                  </Text>
+                </Pressable>
+              );
+            })}
+            {Array.from({ length: Math.max(0, 3 - overview.data.highlights.length) }, (_, i) => (
+              <View key={`empty${i}`} style={[styles.lift, styles.liftEmpty, { borderColor: colors.borderPrimary }]}>
+                <Text variant="caption" color="textSecondary">
+                  Not logged
+                </Text>
+              </View>
+            ))}
+          </Grid>
+        </Card>
+      ) : null}
+
       <Grid columns={2}>
         <Card style={styles.panel}>
-          <SectionHead title="Your week" subtitle="As planned, and as it happened" />
+          <SectionHead title="Your week" />
           {summary.days.map((day, i) => {
             const wd = i + 1;
             const isToday = day.date === today;
@@ -341,7 +402,6 @@ export default function FitnessScreen() {
           <Card style={styles.panel}>
             <SectionHead
               title="Workout diary"
-              subtitle="Your last sessions"
               trailing={<Button label="Open diary →" variant="ghost" size="small" onPress={() => router.push('/workouts')} />}
             />
             {entries.length === 0 ? (
@@ -358,7 +418,6 @@ export default function FitnessScreen() {
       <Card style={styles.panel}>
         <SectionHead
           title="Your plan"
-          subtitle="What each workout contains. Tap an exercise to see its progress."
           trailing={<Button label="Edit plan →" variant="ghost" size="small" onPress={() => router.push('/plan')} />}
         />
         <Grid columns={3}>
@@ -537,6 +596,9 @@ const styles = StyleSheet.create({
   strong: { fontFamily: fontFamily.semibold },
   diaryLine: { gap: 2, paddingVertical: space[2], minHeight: 44, justifyContent: 'center' },
   template: { gap: 0, paddingBottom: space[2] },
+  lift: { borderWidth: 1, borderRadius: radius.lg, padding: space[4], gap: space[1], minHeight: 104 },
+  liftRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[2] },
+  liftEmpty: { borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center' },
   planExercise: { minHeight: 32, justifyContent: 'center' },
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: space[3] },
   option: { borderRadius: radius.lg, padding: space[4], gap: 2, minWidth: 180, minHeight: 72 },

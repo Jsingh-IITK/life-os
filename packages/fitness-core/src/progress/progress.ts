@@ -125,3 +125,25 @@ export function weeklyVolume(sets: readonly LoggedSet[], today: IsoDate, weeks: 
     return { weekStart: w, volume: grams(t.volume), workingSets: t.workingSets };
   });
 }
+
+export interface WeekCount {
+  readonly weekStart: IsoDate;
+  readonly count: number;
+}
+
+/**
+ * How many dated items (sessions, conditioning) fall in each of the last
+ * `weeks` weeks ending with the week of `today`, oldest first; empty weeks
+ * are zero. Each item counts once, so pass one date per session.
+ */
+export function weeklyCounts(dates: readonly IsoDate[], today: IsoDate, weeks: number): WeekCount[] {
+  if (!Number.isInteger(weeks) || weeks < 1) throw new Error(`weeklyCounts: weeks must be a positive integer, received ${weeks}`);
+  const last = weekStart(today);
+  const starts = Array.from({ length: weeks }, (_, i) => addDays(last, -7 * (weeks - 1 - i)));
+  const counts = new Map(starts.map((w) => [w, 0]));
+  for (const d of dates) {
+    const w = weekStart(d);
+    if (counts.has(w)) counts.set(w, counts.get(w)! + 1);
+  }
+  return starts.map((w) => ({ weekStart: w, count: counts.get(w)! }));
+}

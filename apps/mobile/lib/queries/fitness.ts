@@ -1,4 +1,4 @@
-import { Consistency, Measures, Records, type Grams } from '@life-os/fitness-core';
+import { Consistency, Measures, Progress, Records, type Grams } from '@life-os/fitness-core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useUserId } from '@/lib/auth/session';
@@ -990,5 +990,97 @@ export function useRemoveTemplateExercise() {
       if (error) throw new Error(error.message);
     },
     onSuccess: invalidate,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Training overview: the last few weeks, shaped for charts
+// ---------------------------------------------------------------------------
+
+export interface TrainingOverview {
+  /** Volume per week, oldest first (fitness-core Progress.weeklyVolume). */
+  weeklyVolume: Progress.WeekVolume[];
+  /** Finished workouts plus conditioning sessions per week. */
+  weeklySessions: Progress.WeekCount[];
+  /** Exercises with the most finished sessions, most first, with their series. */
+  highlights: { exerciseId: string; name: string; series: Progress.SessionPoint[] }[];
+}
+
+/**
+ * Finished training over the last `weeks` weeks, in one query, turned into
+ * chart series by fitness-core. The screen only draws the result.
+ */
+export function useTrainingOverview(weeks = 8) {
+  const userId = useUserId();
+
+  return useQuery({
+    queryKey: [...queryKeys.exerciseHistory(userId ?? 'anonymous'), 'overview', weeks],
+    enabled: userId !== null,
+    queryFn: async (): Promise<TrainingOverview> => {
+      const today = localDateISO();
+      const since = Consistency.addDays(Consistency.weekStart(today), -7 * (weeks - 1));
+
+      const [lifts, conditioning] = await Promise.all([
+        supabase
+          .from('workout_session_exercises')
+          .select(
+            'exercise_id, name_snapshot, session_id, workout_sessions!inner ( performed_on, status ), ' +
+              'workout_sets ( set_index, weight_grams, assistance_grams, reps, rir, is_warmup )',
+          )
+          .eq('workout_sessions.status', 'completed')
+          .gte('workout_sessions.performed_on', since),
+        supabase.from('conditioning_sessions').select('performed_on').gte('performed_on', since),
+      ]);
+      if (lifts.error) throw new Error(lifts.error.message);
+      if (conditioning.error) throw new Error(conditioning.error.message);
+
+      type Raw = {
+        exercise_id: string;
+        name_snapshot: string;
+        session_id: string;
+        workout_sessions: Rel<{ performed_on: string }>;
+        workout_sets: { set_index: number; weight_grams: unknown; assistance_grams: unknown; reps: number; rir: number | null; is_warmup: boolean }[] | null;
+      };
+
+      const all: Records.LoggedSet[] = [];
+      const byExercise = new Map<string, { name: string; sets: Records.LoggedSet[] }>();
+      const sessionDates = new Map<string, string>();
+      for (const row of (lifts.data ?? []) as unknown as Raw[]) {
+        const performedOn = one(row.workout_sessions)?.performed_on;
+        if (!performedOn) continue;
+        sessionDates.set(row.session_id, performedOn);
+        const entry = byExercise.get(row.exercise_id) ?? { name: row.name_snapshot, sets: [] };
+        for (const set of row.workout_sets ?? []) {
+          const logged: Records.LoggedSet = {
+            sessionId: row.session_id,
+            performedOn,
+            setIndex: set.set_index,
+            weight: gramsFromDb(set.weight_grams),
+            assistance: gramsFromDb(set.assistance_grams),
+            reps: Measures.reps(set.reps),
+            rir: set.rir,
+            isWarmup: set.is_warmup,
+          };
+          entry.sets.push(logged);
+          all.push(logged);
+        }
+        byExercise.set(row.exercise_id, entry);
+      }
+
+      const highlights = [...byExercise.entries()]
+        .map(([exerciseId, e]) => ({ exerciseId, name: e.name, series: Progress.sessionSeries(e.sets) }))
+        .filter((h) => h.series.length > 0)
+        .sort((a, b) => b.series.length - a.series.length || a.name.localeCompare(b.name));
+
+      return {
+        weeklyVolume: Progress.weeklyVolume(all, today, weeks),
+        weeklySessions: Progress.weeklyCounts(
+          [...sessionDates.values(), ...(conditioning.data ?? []).map((c) => c.performed_on as string)],
+          today,
+          weeks,
+        ),
+        highlights,
+      };
+    },
   });
 }
