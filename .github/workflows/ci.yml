@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
 
 concurrency:
@@ -22,7 +22,7 @@ jobs:
 
       - uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version: 24
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
@@ -52,7 +52,7 @@ jobs:
 
       - uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version: 24
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
@@ -101,3 +101,41 @@ jobs:
       # attack, the composite-FK rejection, and the deferred balance constraint.
       - name: pgTAP — schema, isolation, ledger integrity
         run: supabase test db
+
+  # Ships the backend only after every check above has passed.
+  #   dev  -> the dev Supabase project   (GitHub environment "dev")
+  #   main -> the prod Supabase project  (GitHub environment "production")
+  # Each environment holds its own SUPABASE_PROJECT_REF, SUPABASE_DB_PASSWORD
+  # and SUPABASE_ACCESS_TOKEN, so this file names no project. Migrations reach
+  # prod only by merging into main, after they have already run on dev.
+  deploy-backend:
+    name: Deploy database and assistant
+    needs: [verify, build-web, database]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref_name == 'main' && 'production' || 'dev' }}
+    concurrency:
+      group: deploy-${{ github.ref_name }}
+      cancel-in-progress: false
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.2.0
+
+      - name: Link the environment's project
+        # Skipped until the environment's secrets exist, rather than failing.
+        if: env.SUPABASE_ACCESS_TOKEN != ''
+        run: supabase link --project-ref "${{ secrets.SUPABASE_PROJECT_REF }}" --password "$SUPABASE_DB_PASSWORD"
+
+      - name: Apply migrations
+        if: env.SUPABASE_ACCESS_TOKEN != ''
+        run: supabase db push --remote --yes --password "$SUPABASE_DB_PASSWORD"
+
+      - name: Deploy the assistant Edge Function
+        if: env.SUPABASE_ACCESS_TOKEN != ''
+        run: supabase functions deploy assistant --use-api --yes

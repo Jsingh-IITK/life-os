@@ -3,16 +3,24 @@
   "build": {
     "development": {
       "developmentClient": true,
-      "distribution": "internal"
+      "distribution": "internal",
+      "environment": "development",
+      "env": { "APP_ENV": "development" }
     },
     "preview": {
       "distribution": "internal",
       "android": { "buildType": "apk" },
-      "env": { "APP_VARIANT": "preview" }
+      "channel": "dev",
+      "environment": "preview",
+      "env": { "APP_ENV": "development" }
     },
     "production": {
-      "android": { "buildType": "app-bundle" },
-      "autoIncrement": true
+      "distribution": "internal",
+      "android": { "buildType": "apk" },
+      "channel": "production",
+      "environment": "production",
+      "autoIncrement": true,
+      "env": { "APP_ENV": "production" }
     }
   },
   "submit": { "production": {} }

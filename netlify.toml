@@ -1,0 +1,26 @@
+# One Netlify site, two environments:
+#   main -> production deploy (life-os.netlify.app), APP_ENV=production
+#   dev  -> branch deploy (dev--life-os.netlify.app), APP_ENV=development
+# EXPO_PUBLIC_SUPABASE_URL / EXPO_PUBLIC_SUPABASE_ANON_KEY are set per deploy
+# context in the Netlify UI (Site configuration -> Environment variables),
+# so neither project is named in the repo.
+
+[build]
+  base = "/"
+  command = "corepack enable && pnpm install --frozen-lockfile && pnpm --filter @life-os/mobile exec expo export -p web --output-dir dist"
+  publish = "apps/mobile/dist"
+
+[build.environment]
+  NODE_VERSION = "24"
+
+[context.production.environment]
+  APP_ENV = "production"
+
+[context.dev.environment]
+  APP_ENV = "development"
+
+# Single-page app: every route is served by index.html.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
