@@ -299,14 +299,18 @@ function AccountRow({
 
 const styles = StyleSheet.create({
   panel: { gap: space[3] },
+  // Wraps rather than squeezes: the name keeps at least ~160px, and on a
+  // phone the buttons drop to their own line beneath it.
   row: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: space[3],
+    columnGap: space[3],
+    rowGap: space[1],
     paddingVertical: space[2],
   },
-  rowText: { gap: 2, flexShrink: 1, minWidth: 0 },
+  rowText: { gap: 2, flexGrow: 1, flexShrink: 1, flexBasis: 160, minWidth: 0 },
   editor: { gap: space[3], paddingVertical: space[3] },
   actions: { flexDirection: 'row', gap: space[2], alignItems: 'center', flexWrap: 'wrap' },
 });

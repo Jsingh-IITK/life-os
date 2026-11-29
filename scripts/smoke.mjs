@@ -605,6 +605,20 @@ try {
     await page.getByText('Finance', { exact: true }).first().isVisible().catch(() => false),
   );
 
+  // Account rows on a phone: the buttons wrap below the name instead of
+  // squeezing it into a one-letter column (seen on Android, 2026-11-30).
+  await page.goto(`${BASE}/accounts`);
+  await page.getByText('Count as savings').first().waitFor({ timeout: 15000 }).catch(() => {});
+  const nameWidth = await page
+    .getByText('Savings account', { exact: true })
+    .first()
+    .boundingBox()
+    .then((b) => b?.width ?? 0)
+    .catch(() => 0);
+  record('account names stay readable on a phone', nameWidth > 80, `${Math.round(nameWidth)}px`);
+  await page.goto(`${BASE}/`);
+  await page.waitForTimeout(1000);
+
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.waitForTimeout(500);
 
