@@ -257,7 +257,7 @@ function AccountRow({
           hint={
             account.accountClass === 'LIABILITY'
               ? 'What you owe. Posted against opening-balance equity.'
-              : 'What this held before you started tracking.'
+              : 'What this held before you started tracking. Replaces any earlier opening balance.'
           }
         />
       ) : null}
