@@ -147,6 +147,8 @@ export default tseslint.config(
       globals: {
         process: 'readonly',
         console: 'readonly',
+        // Node 18+ global; the smoke suite seeds its chart data over HTTP.
+        fetch: 'readonly',
         document: 'readonly',
         localStorage: 'readonly',
         navigator: 'readonly',
