@@ -1,4 +1,4 @@
-import type { Consistency } from '@life-os/fitness-core';
+import { Consistency } from '@life-os/fitness-core';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -28,8 +28,12 @@ import {
   useSeedProgramme,
   useSkipDay,
   useStartSession,
+  useTrainingPlan,
   useUnskipDay,
+  useWorkoutTemplates,
   WEEKDAY_NAMES,
+  type PlanDay,
+  type WorkoutTemplate,
 } from '@/lib/queries/fitness';
 
 /**
@@ -64,6 +68,31 @@ const ACTIVITIES: { value: ConditioningActivity; label: string }[] = [
   { value: 'other', label: 'Other' },
 ];
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "Mon 30 Nov" from a YYYY-MM-DD calendar date. */
+function shortDate(iso: string): string {
+  const [, m, d] = iso.split('-').map(Number);
+  return `${WEEKDAY_NAMES[Consistency.isoWeekdayOf(iso) - 1]} ${d} ${MONTHS[(m ?? 1) - 1]}`;
+}
+
+function planDayDetail(day: PlanDay): string {
+  switch (day.kind) {
+    case 'gym':
+      return day.exerciseCount !== null
+        ? `${day.exerciseCount} exercises · ${day.workingSets} working sets`
+        : 'Gym session';
+    case 'striking':
+      return 'Striking session';
+    case 'optional':
+      return 'Optional: train if you feel like it';
+    case 'recovery':
+      return 'Rest';
+  }
+}
+
+const reps = (min: number, max: number) => (min === max ? `${min}` : `${min}–${max}`);
+
 const INTENSITIES: { value: Intensity; label: string }[] = [
   { value: 'easy', label: 'Easy' },
   { value: 'moderate', label: 'Moderate' },
@@ -79,6 +108,9 @@ export default function FitnessScreen() {
   const start = useStartSession();
   const skip = useSkipDay();
   const unskip = useUnskipDay();
+  const plan = useTrainingPlan();
+  const templates = useWorkoutTemplates();
+  const [showLog, setShowLog] = useState(false);
 
   if (week.isPending) {
     return (
@@ -121,6 +153,23 @@ export default function FitnessScreen() {
   const todayDay = summary.days[todayIndex]!;
   const weekday = todayIndex + 1;
   const mutationError = start.error ?? skip.error ?? unskip.error;
+
+  // The next three training days from the current plan, rest days left out.
+  const upNext = Array.from({ length: 7 }, (_, i) => Consistency.addDays(today, i + 1))
+    .map((date) => ({ date, day: plan.data?.days.find((d) => d.weekday === Consistency.isoWeekdayOf(date)) }))
+    .filter((x): x is { date: string; day: PlanDay } => x.day !== undefined && x.day.kind !== 'recovery')
+    .slice(0, 3);
+
+  const startTemplate = (template: WorkoutTemplate) =>
+    // Idempotent: today's session for this template is reopened, not duplicated.
+    start.mutate(
+      { templateId: template.id, date: today },
+      { onSuccess: (id) => router.push(`/workout/${id}`) },
+    );
+  // Templates in the order the week uses them, not alphabetically.
+  const firstDay = (id: string) => plan.data?.days.find((d) => d.templateId === id)?.weekday ?? 8;
+  const orderedTemplates = [...(templates.data ?? [])].sort((a, b) => firstDay(a.id) - firstDay(b.id));
+  const todayIsConditioning = todayDay.kind === 'striking' || todayDay.kind === 'optional';
 
   const openWorkout = () => {
     if (todaySessionId) {
@@ -194,6 +243,54 @@ export default function FitnessScreen() {
       </Card>
 
       <Card style={styles.panel}>
+        <SectionHead title="Up next" subtitle="Your next training days" />
+        {upNext.length === 0 ? (
+          <Text variant="caption" color="textSecondary">
+            Nothing planned in the next week.
+          </Text>
+        ) : (
+          upNext.map(({ date, day }, i) => (
+            <ListRow
+              key={date}
+              title={`${shortDate(date)} · ${day.label}`}
+              meta={planDayDetail(day)}
+              last={i === upNext.length - 1}
+            />
+          ))
+        )}
+      </Card>
+
+      <Card style={styles.panel}>
+        <SectionHead
+          title="Train now"
+          subtitle={
+            todayDay.kind === 'recovery' ? 'It is a rest day, but you can still train.' : 'Any workout, any day.'
+          }
+        />
+        <View style={styles.actions}>
+          {orderedTemplates.map((t) => (
+            <Button
+              key={t.id}
+              label={`Start ${t.name}`}
+              variant="secondary"
+              size="small"
+              loading={start.isPending && start.variables?.templateId === t.id}
+              onPress={() => startTemplate(t)}
+            />
+          ))}
+          {!todayIsConditioning ? (
+            <Button
+              label={showLog ? 'Hide' : 'Log boxing, BJJ or a run'}
+              variant="ghost"
+              size="small"
+              onPress={() => setShowLog((v) => !v)}
+            />
+          ) : null}
+        </View>
+        {showLog && !todayIsConditioning ? <ConditioningForm date={today} /> : null}
+      </Card>
+
+      <Card style={styles.panel}>
         <SectionHead title="This week" subtitle="As planned, and as it happened" />
         {summary.days.map((day, i) => {
           const wd = i + 1;
@@ -216,6 +313,25 @@ export default function FitnessScreen() {
             />
           );
         })}
+      </Card>
+
+      <Card style={styles.panel}>
+        <SectionHead title="Your plan" subtitle="What each workout contains" />
+        {orderedTemplates.map((t) => (
+          <View key={t.id} style={styles.template}>
+            <Text variant="cardHeading">{t.name}</Text>
+            {t.exercises.map((e) => (
+              <Text key={e.name} variant="caption" color="textSecondary">
+                {e.name} · {e.targetSets} × {reps(e.repMin, e.repMax)}
+              </Text>
+            ))}
+          </View>
+        ))}
+        {templates.isError ? (
+          <Text variant="caption" color="danger">
+            {templates.error.message}
+          </Text>
+        ) : null}
       </Card>
 
       <Card style={styles.panel}>
@@ -242,6 +358,7 @@ export default function FitnessScreen() {
           ))
         )}
       </Card>
+
     </Screen>
   );
 }
@@ -328,4 +445,5 @@ const styles = StyleSheet.create({
   form: { gap: space[2] },
   field: { width: 140 },
   start: { alignSelf: 'flex-start' },
+  template: { gap: 2, paddingVertical: space[2] },
 });

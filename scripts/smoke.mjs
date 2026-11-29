@@ -307,6 +307,18 @@ try {
     await page.getByText('This week', { exact: true }).isVisible().catch(() => false),
   );
 
+  // Even on a rest day the page must say what comes next and offer a way to train.
+  const upNextRows = await page.getByText(/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2} [A-Z][a-z]{2} · /).count();
+  record('fitness shows the next training days', upNextRows >= 1, `${upNextRows} rows`);
+  record(
+    'any workout can be started from the Fitness tab, any day',
+    (await page.getByRole('button', { name: /^Start (Push|Pull|Upper)/ }).count()) >= 3,
+  );
+  record(
+    'the plan shows what each workout contains',
+    await page.getByText(/^Incline Dumbbell Press · \d+ × /).first().isVisible().catch(() => false),
+  );
+
   const statuses = await page.evaluate(() =>
     [...document.querySelectorAll('div')]
       .map((el) => el.textContent?.trim() ?? '')

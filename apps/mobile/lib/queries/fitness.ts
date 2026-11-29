@@ -579,3 +579,56 @@ export function learnedStep(history: readonly Records.LoggedSet[]): Grams | null
   }
   return step === null ? null : Measures.grams(step);
 }
+
+// ---------------------------------------------------------------------------
+// Templates: what each workout contains
+// ---------------------------------------------------------------------------
+
+export interface TemplateExercise {
+  name: string;
+  targetSets: number;
+  repMin: number;
+  repMax: number;
+}
+
+export interface WorkoutTemplate {
+  id: string;
+  name: string;
+  exercises: TemplateExercise[];
+}
+
+export function useWorkoutTemplates() {
+  const userId = useUserId();
+
+  return useQuery({
+    queryKey: ['workout-templates', userId ?? 'anonymous'],
+    enabled: userId !== null,
+    queryFn: async (): Promise<WorkoutTemplate[]> => {
+      const { data, error } = await supabase
+        .from('workout_templates')
+        .select('id, name, workout_template_exercises ( order_index, target_sets, rep_min, rep_max, exercises ( name ) )')
+        .order('name');
+      if (error) throw new Error(error.message);
+
+      type Raw = {
+        id: string;
+        name: string;
+        workout_template_exercises:
+          | { order_index: number; target_sets: number; rep_min: number; rep_max: number; exercises: Rel<{ name: string }> }[]
+          | null;
+      };
+      return ((data ?? []) as unknown as Raw[]).map((t) => ({
+        id: t.id,
+        name: t.name,
+        exercises: [...(t.workout_template_exercises ?? [])]
+          .sort((a, b) => a.order_index - b.order_index)
+          .map((e) => ({
+            name: one(e.exercises)?.name ?? 'Exercise',
+            targetSets: e.target_sets,
+            repMin: e.rep_min,
+            repMax: e.rep_max,
+          })),
+      }));
+    },
+  });
+}
