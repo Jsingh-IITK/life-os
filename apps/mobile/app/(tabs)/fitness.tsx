@@ -356,7 +356,11 @@ export default function FitnessScreen() {
       </Grid>
 
       <Card style={styles.panel}>
-        <SectionHead title="Your plan" subtitle="What each workout contains. Tap an exercise to see its progress." />
+        <SectionHead
+          title="Your plan"
+          subtitle="What each workout contains. Tap an exercise to see its progress."
+          trailing={<Button label="Edit plan →" variant="ghost" size="small" onPress={() => router.push('/plan')} />}
+        />
         <Grid columns={3}>
           {orderedTemplates.map((t) => (
             <View key={t.id} style={styles.template}>

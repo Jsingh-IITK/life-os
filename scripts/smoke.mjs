@@ -394,8 +394,48 @@ try {
     await removeSet.click().catch(() => {});
     await page.waitForTimeout(2000);
     record('a logged set can be removed', !(await page.getByText('20kg × 8').first().isVisible().catch(() => false)));
+
+    await page.getByRole('button', { name: '＋ Add exercise' }).click();
+    await page.waitForTimeout(1500);
+    const pick = page.getByRole('button', { name: /^Choose / }).first();
+    const extra = ((await pick.getAttribute('aria-label').catch(() => null)) ?? '').replace('Choose ', '');
+    if (extra) {
+      await pick.click();
+      await page.getByRole('button', { name: 'Add to workout' }).click();
+      const removeExtra = page.getByRole('button', { name: `Remove ${extra} from this workout` });
+      await removeExtra.waitFor({ timeout: 10000 }).catch(() => {});
+      record('an exercise outside the plan can be added to a workout', await removeExtra.isVisible().catch(() => false), extra);
+      await removeExtra.click().catch(() => {});
+      await page.waitForTimeout(2000);
+    }
   } else {
     console.log('INFO  today is not a gym day; workout logging checks not run');
+  }
+
+  await page.goto(`${BASE}/fitness`, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(3000);
+  await page.getByRole('button', { name: 'Edit plan →' }).click();
+  await page.waitForURL('**/plan', { timeout: 8000 }).catch(() => {});
+  await page.waitForTimeout(3000);
+  record(
+    'the plan editor shows all seven days',
+    (await page.getByRole('button', { name: /^Save (Mon|Tue|Wed|Thu|Fri|Sat|Sun)$/ }).count()) === 7,
+  );
+  const setsField = page.getByLabel('Incline Dumbbell Press sets', { exact: true });
+  const original = await setsField.inputValue().catch(() => null);
+  if (original) {
+    const changed = original === '4' ? '5' : '4';
+    await setsField.fill(changed);
+    await page.getByRole('button', { name: 'Save Incline Dumbbell Press' }).click();
+    await page.waitForTimeout(2500);
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForTimeout(3500);
+    const after = await page.getByLabel('Incline Dumbbell Press sets', { exact: true }).inputValue().catch(() => null);
+    record('a workout in the plan can be edited, and the edit persists', after === changed, `${original} → ${after}`);
+    // Put it back so the QA plan is unchanged.
+    await page.getByLabel('Incline Dumbbell Press sets', { exact: true }).fill(original);
+    await page.getByRole('button', { name: 'Save Incline Dumbbell Press' }).click();
+    await page.waitForTimeout(2500);
   }
 
   await page.goto(`${BASE}/finance`, { waitUntil: 'networkidle' });

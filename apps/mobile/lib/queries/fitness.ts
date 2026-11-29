@@ -586,7 +586,11 @@ export function learnedStep(history: readonly Records.LoggedSet[]): Grams | null
 // ---------------------------------------------------------------------------
 
 export interface TemplateExercise {
+  /** workout_template_exercises row, for editing. */
+  id: string;
   exerciseId: string;
+  restSeconds: number;
+  orderIndex: number;
   name: string;
   targetSets: number;
   repMin: number;
@@ -608,7 +612,7 @@ export function useWorkoutTemplates() {
     queryFn: async (): Promise<WorkoutTemplate[]> => {
       const { data, error } = await supabase
         .from('workout_templates')
-        .select('id, name, workout_template_exercises ( exercise_id, order_index, target_sets, rep_min, rep_max, exercises ( name ) )')
+        .select('id, name, workout_template_exercises ( id, exercise_id, order_index, target_sets, rep_min, rep_max, rest_seconds, exercises ( name ) )')
         .order('name');
       if (error) throw new Error(error.message);
 
@@ -616,7 +620,7 @@ export function useWorkoutTemplates() {
         id: string;
         name: string;
         workout_template_exercises:
-          | { exercise_id: string; order_index: number; target_sets: number; rep_min: number; rep_max: number; exercises: Rel<{ name: string }> }[]
+          | { id: string; exercise_id: string; order_index: number; target_sets: number; rep_min: number; rep_max: number; rest_seconds: number; exercises: Rel<{ name: string }> }[]
           | null;
       };
       return ((data ?? []) as unknown as Raw[]).map((t) => ({
@@ -625,7 +629,10 @@ export function useWorkoutTemplates() {
         exercises: [...(t.workout_template_exercises ?? [])]
           .sort((a, b) => a.order_index - b.order_index)
           .map((e) => ({
+            id: e.id,
             exerciseId: e.exercise_id,
+            restSeconds: Number(e.rest_seconds),
+            orderIndex: e.order_index,
             name: one(e.exercises)?.name ?? 'Exercise',
             targetSets: e.target_sets,
             repMin: e.rep_min,
@@ -768,5 +775,220 @@ export function useExercise(exerciseId: string) {
           : null,
       };
     },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Editing: the exercise library, workouts in progress, and the plan
+// ---------------------------------------------------------------------------
+
+export type Equipment = 'barbell' | 'dumbbell' | 'machine' | 'cable' | 'bodyweight' | 'assisted' | 'other';
+
+export interface LibraryExercise {
+  id: string;
+  name: string;
+  equipment: Equipment;
+  defaultRestSeconds: number;
+}
+
+export function useExerciseLibrary() {
+  const userId = useUserId();
+  return useQuery({
+    queryKey: ['exercise-library', userId ?? 'anonymous'],
+    enabled: userId !== null,
+    queryFn: async (): Promise<LibraryExercise[]> => {
+      const { data, error } = await supabase
+        .from('exercises')
+        .select('id, name, equipment, default_rest_seconds')
+        .eq('is_archived', false)
+        .order('name');
+      if (error) throw new Error(error.message);
+      return (data ?? []).map((e) => ({
+        id: e.id as string,
+        name: e.name as string,
+        equipment: e.equipment as Equipment,
+        defaultRestSeconds: Number(e.default_rest_seconds),
+      }));
+    },
+  });
+}
+
+/** Database errors, said the way a person would. */
+function friendly(error: { code?: string; message: string }, duplicate: string): Error {
+  if (error.code === '23505') return new Error(duplicate);
+  if (error.code === '23514') return new Error('Check the numbers: sets and reps must be above zero, and the lowest reps no more than the highest.');
+  return new Error(error.message);
+}
+
+export function useCreateExercise() {
+  const userId = useUserId();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { name: string; equipment: Equipment }): Promise<LibraryExercise> => {
+      if (!userId) throw new Error('not signed in');
+      const name = input.name.trim().replace(/\s+/g, ' ');
+      if (!name) throw new Error('Give the exercise a name.');
+      const { data, error } = await supabase
+        .from('exercises')
+        .insert({ user_id: userId, name, equipment: input.equipment })
+        .select('id, name, equipment, default_rest_seconds')
+        .single();
+      if (error) throw friendly(error, `An exercise called "${name}" already exists. Pick it from the list instead.`);
+      return {
+        id: data.id as string,
+        name: data.name as string,
+        equipment: data.equipment as Equipment,
+        defaultRestSeconds: Number(data.default_rest_seconds),
+      };
+    },
+    onSuccess: () => {
+      if (userId) void client.invalidateQueries({ queryKey: ['exercise-library', userId] });
+    },
+  });
+}
+
+export interface Prescription {
+  targetSets: number;
+  repMin: number;
+  repMax: number;
+  restSeconds: number;
+}
+
+/** Validates a prescription the way the database will, before sending it. */
+export function prescriptionError(p: Prescription): string | null {
+  const whole = (n: number) => Number.isInteger(n) && n > 0;
+  if (!whole(p.targetSets) || p.targetSets > 20) return 'Sets must be a whole number from 1 to 20.';
+  if (!whole(p.repMin) || !whole(p.repMax) || p.repMax > 100) return 'Reps must be whole numbers from 1 to 100.';
+  if (p.repMin > p.repMax) return 'The lowest reps cannot be more than the highest.';
+  if (!Number.isInteger(p.restSeconds) || p.restSeconds < 0 || p.restSeconds > 1800) return 'Rest must be 0 to 30 minutes.';
+  return null;
+}
+
+/**
+ * Adds an exercise to a workout in progress, even one that is not in the
+ * plan. It joins this session only: the template, and therefore future
+ * workouts, are unchanged.
+ */
+export function useAddSessionExercise(sessionId: string) {
+  const userId = useUserId();
+  const invalidate = useInvalidateSession(sessionId);
+  return useMutation({
+    mutationFn: async (input: { exercise: LibraryExercise; orderIndex: number } & Prescription) => {
+      if (!userId) throw new Error('not signed in');
+      const problem = prescriptionError(input);
+      if (problem) throw new Error(problem);
+      const { error } = await supabase.from('workout_session_exercises').insert({
+        user_id: userId,
+        session_id: sessionId,
+        exercise_id: input.exercise.id,
+        order_index: input.orderIndex,
+        name_snapshot: input.exercise.name,
+        target_sets: input.targetSets,
+        rep_min: input.repMin,
+        rep_max: input.repMax,
+        rest_seconds: input.restSeconds,
+      });
+      if (error) throw friendly(error, `${input.exercise.name} is already in this workout.`);
+    },
+    onSuccess: invalidate,
+  });
+}
+
+/** Removes an exercise from a workout. Only offered while it has no sets. */
+export function useRemoveSessionExercise(sessionId: string) {
+  const invalidate = useInvalidateSession(sessionId);
+  return useMutation({
+    mutationFn: async (sessionExerciseId: string) => {
+      const { error } = await supabase.from('workout_session_exercises').delete().eq('id', sessionExerciseId);
+      if (error) throw new Error(error.message);
+    },
+    onSuccess: invalidate,
+  });
+}
+
+function useInvalidatePlan() {
+  const client = useQueryClient();
+  const userId = useUserId();
+  return () => {
+    if (!userId) return;
+    void client.invalidateQueries({ queryKey: ['workout-templates', userId] });
+    void client.invalidateQueries({ queryKey: queryKeys.trainingPlan(userId) });
+    void client.invalidateQueries({ queryKey: queryKeys.fitnessWeek(userId) });
+  };
+}
+
+/**
+ * Changes one weekday from today forward (set_plan_day). If the current plan
+ * already started, the database starts a new version, so past days keep the
+ * plan they were judged against.
+ */
+export function useSetPlanDay() {
+  const invalidate = useInvalidatePlan();
+  return useMutation({
+    mutationFn: async (input: { weekday: number; kind: SessionKind; label: string; templateId: string | null }) => {
+      const { error } = await supabase.rpc('set_plan_day', {
+        p_weekday: input.weekday,
+        p_kind: input.kind,
+        p_label: input.label,
+        p_template_id: input.kind === 'gym' ? input.templateId : null,
+      });
+      if (error) throw new Error(error.message);
+    },
+    onSuccess: invalidate,
+  });
+}
+
+/**
+ * Template edits. Past workouts snapshot their template when started, so
+ * changing a template changes future workouts only.
+ */
+export function useUpdateTemplateExercise() {
+  const invalidate = useInvalidatePlan();
+  return useMutation({
+    mutationFn: async (input: { id: string } & Prescription) => {
+      const problem = prescriptionError(input);
+      if (problem) throw new Error(problem);
+      const { error } = await supabase
+        .from('workout_template_exercises')
+        .update({ target_sets: input.targetSets, rep_min: input.repMin, rep_max: input.repMax, rest_seconds: input.restSeconds })
+        .eq('id', input.id);
+      if (error) throw friendly(error, 'That exercise is already in this workout.');
+    },
+    onSuccess: invalidate,
+  });
+}
+
+export function useAddTemplateExercise() {
+  const userId = useUserId();
+  const invalidate = useInvalidatePlan();
+  return useMutation({
+    mutationFn: async (input: { templateId: string; exercise: LibraryExercise; orderIndex: number } & Prescription) => {
+      if (!userId) throw new Error('not signed in');
+      const problem = prescriptionError(input);
+      if (problem) throw new Error(problem);
+      const { error } = await supabase.from('workout_template_exercises').insert({
+        user_id: userId,
+        template_id: input.templateId,
+        exercise_id: input.exercise.id,
+        order_index: input.orderIndex,
+        target_sets: input.targetSets,
+        rep_min: input.repMin,
+        rep_max: input.repMax,
+        rest_seconds: input.restSeconds,
+      });
+      if (error) throw friendly(error, `${input.exercise.name} is already in this workout.`);
+    },
+    onSuccess: invalidate,
+  });
+}
+
+export function useRemoveTemplateExercise() {
+  const invalidate = useInvalidatePlan();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.from('workout_template_exercises').delete().eq('id', id);
+      if (error) throw new Error(error.message);
+    },
+    onSuccess: invalidate,
   });
 }

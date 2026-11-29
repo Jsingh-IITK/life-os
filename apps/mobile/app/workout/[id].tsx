@@ -1,6 +1,8 @@
 import { Measures, Records, type Grams } from '@life-os/fitness-core';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
+
+import { ExercisePicker } from '@/components/fitness/ExercisePicker';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import {
@@ -17,7 +19,9 @@ import {
 import { space } from '@/design/tokens';
 import { dayLabel, formatEstimate, nextTarget } from '@/lib/fitness-format';
 import {
+  useAddSessionExercise,
   useCompleteSession,
+  useRemoveSessionExercise,
   useDeleteSet,
   useExerciseHistory,
   useLogSet,
@@ -133,6 +137,8 @@ export default function WorkoutScreen() {
         />
       ))}
 
+      {editable ? <AddExerciseCard session={s} /> : null}
+
       <Card style={styles.panel}>
         {s.status === 'completed' ? (
           <Badge label="✓ Completed" tone="success" />
@@ -163,6 +169,35 @@ export default function WorkoutScreen() {
   );
 }
 
+/** Anything can be added to today's workout, plan or not. The plan itself is unchanged. */
+function AddExerciseCard({ session }: { session: WorkoutSessionDetail }) {
+  const [open, setOpen] = useState(false);
+  const add = useAddSessionExercise(session.id);
+  const nextOrder = session.exercises.reduce((m, e) => Math.max(m, e.orderIndex), 0) + 1;
+
+  return (
+    <Card style={styles.panel}>
+      {open ? (
+        <>
+          <SectionHead title="Add an exercise" subtitle="Joins this workout only. Your plan stays as it is." />
+          <ExercisePicker
+            exclude={session.exercises.map((e) => e.exerciseId)}
+            busy={add.isPending}
+            error={add.isError ? add.error.message : null}
+            confirmLabel="Add to workout"
+            onPick={(exercise, prescription) =>
+              add.mutate({ exercise, orderIndex: nextOrder, ...prescription }, { onSuccess: () => setOpen(false) })
+            }
+            onCancel={() => setOpen(false)}
+          />
+        </>
+      ) : (
+        <Button label="＋ Add exercise" variant="secondary" onPress={() => setOpen(true)} style={styles.progressLink} />
+      )}
+    </Card>
+  );
+}
+
 function ExerciseCard({
   session,
   exercise,
@@ -179,6 +214,7 @@ function ExerciseCard({
   const router = useRouter();
   const log = useLogSet(session.id);
   const remove = useDeleteSet(session.id);
+  const removeExercise = useRemoveSessionExercise(session.id);
 
   const logged = toLogged(session, exercise);
   const done = logged.filter(Records.isWorkingSet).length;
@@ -314,6 +350,18 @@ function ExerciseCard({
             onPress={submit}
           />
         </View>
+      ) : null}
+
+      {editable && exercise.sets.length === 0 ? (
+        <Button
+          label="Remove exercise"
+          variant="ghost"
+          size="small"
+          accessibilityLabel={`Remove ${exercise.name} from this workout`}
+          loading={removeExercise.isPending}
+          onPress={() => removeExercise.mutate(exercise.id)}
+          style={styles.progressLink}
+        />
       ) : null}
 
       {formError ?? (log.isError ? log.error.message : null) ? (
