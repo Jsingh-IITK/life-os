@@ -1,25 +1,13 @@
-import { Measures, Progress } from "@life-os/fitness-core";
-import { useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Measures, Progress } from '@life-os/fitness-core';
+import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 
-import { LineChart } from "@/components/charts";
-import {
-  Button,
-  Card,
-  DateField,
-  Input,
-  isValidDate,
-  SectionHead,
-  Text,
-} from "@/components/ui";
-import { useColors } from "@/design/theme";
-import { radius, space } from "@/design/tokens";
-import { kg, shortDay } from "@/lib/fitness-format";
-import {
-  localDateISO,
-  useBodyweight,
-  useLogBodyweight,
-} from "@/lib/queries/fitness";
+import { LineChart } from '@/components/charts';
+import { Button, Card, DateField, Input, isValidDate, SectionHead, Text } from '@/components/ui';
+import { useColors } from '@/design/theme';
+import { radius, space } from '@/design/tokens';
+import { kg, shortDay } from '@/lib/fitness-format';
+import { localDateISO, useBodyweight, useLogBodyweight } from '@/lib/queries/fitness';
 
 const WEEKS = 12;
 
@@ -34,13 +22,11 @@ export function BodyweightCard() {
   const readings = useBodyweight(WEEKS);
   const log = useLogBodyweight();
   const [open, setOpen] = useState(false);
-  const [text, setText] = useState("");
+  const [text, setText] = useState('');
   const [date, setDate] = useState(today);
 
   const data = readings.data ?? [];
-  const weekly = Progress.weeklyBodyweight(data, today, WEEKS).filter(
-    (w) => w.weight !== null,
-  );
+  const weekly = Progress.weeklyBodyweight(data, today, WEEKS).filter((w) => w.weight !== null);
   const due = readings.isSuccess && Progress.weighInDue(data, today);
   const latest = weekly[weekly.length - 1];
   const first = weekly[0];
@@ -51,15 +37,10 @@ export function BodyweightCard() {
   } catch {
     weight = null;
   }
-  const valid =
-    weight !== null &&
-    weight >= 20_000 &&
-    weight <= 400_000 &&
-    isValidDate(date, today);
+  const valid = weight !== null && weight >= 20_000 && weight <= 400_000 && isValidDate(date, today);
   const asking = due || open;
 
-  const delta =
-    latest && first && latest !== first ? latest.weight! - first.weight! : null;
+  const delta = latest && first && latest !== first ? latest.weight! - first.weight! : null;
 
   return (
     <Card style={styles.panel}>
@@ -67,12 +48,7 @@ export function BodyweightCard() {
         title="Bodyweight"
         trailing={
           !asking ? (
-            <Button
-              label="＋ Log weight"
-              variant="ghost"
-              size="small"
-              onPress={() => setOpen(true)}
-            />
+            <Button label="＋ Log weight" variant="ghost" size="small" onPress={() => setOpen(true)} />
           ) : undefined
         }
       />
@@ -80,25 +56,12 @@ export function BodyweightCard() {
       {asking ? (
         <View style={[styles.ask, { backgroundColor: colors.brandSubtle }]}>
           <Text variant="secondary" style={styles.strong}>
-            {due
-              ? "Weekly weigh-in: what do you weigh this week?"
-              : "Log a weight"}
+            {due ? 'Weekly weigh-in: what do you weigh this week?' : 'Log a weight'}
           </Text>
           <View style={styles.field}>
-            <Input
-              label="kg"
-              numeric
-              value={text}
-              onChangeText={setText}
-              placeholder="e.g. 78.4"
-            />
+            <Input label="kg" numeric value={text} onChangeText={setText} placeholder="e.g. 78.4" />
           </View>
-          <DateField
-            label="Weighed on"
-            value={date}
-            onChange={setDate}
-            today={today}
-          />
+          <DateField label="Weighed on" value={date} onChange={setDate} today={today} />
           <View style={styles.row}>
             <Button
               pill
@@ -110,7 +73,7 @@ export function BodyweightCard() {
                   { date, weight: Measures.grams(weight!) },
                   {
                     onSuccess: () => {
-                      setText("");
+                      setText('');
                       setOpen(false);
                       setDate(today);
                     },
@@ -118,14 +81,7 @@ export function BodyweightCard() {
                 )
               }
             />
-            {open ? (
-              <Button
-                label="Cancel"
-                variant="ghost"
-                size="small"
-                onPress={() => setOpen(false)}
-              />
-            ) : null}
+            {open ? <Button label="Cancel" variant="ghost" size="small" onPress={() => setOpen(false)} /> : null}
           </View>
           {text.trim() && !valid ? (
             <Text variant="caption" color="danger">
@@ -148,10 +104,8 @@ export function BodyweightCard() {
             </Text>
             {delta !== null ? (
               <Text variant="secondary" color="textSecondary" tabular>
-                {delta === 0
-                  ? "no change"
-                  : `${delta > 0 ? "▲ +" : "▼ −"}${kg(Math.abs(delta))}`}{" "}
-                over {weekly.length} weigh-ins
+                {delta === 0 ? 'no change' : `${delta > 0 ? '▲ +' : '▼ −'}${kg(Math.abs(delta))}`} over {weekly.length}{' '}
+                weigh-ins
               </Text>
             ) : null}
           </View>
@@ -168,8 +122,7 @@ export function BodyweightCard() {
         </>
       ) : weekly.length === 1 ? (
         <Text variant="secondary" color="textSecondary">
-          {kg(latest!.weight!)} on {shortDay(latest!.measuredOn!)}. The trend
-          appears after next week's weigh-in.
+          {kg(latest!.weight!)} on {shortDay(latest!.measuredOn!)}. The trend appears after next week's weigh-in.
         </Text>
       ) : !asking ? (
         <Text variant="secondary" color="textSecondary">
@@ -185,10 +138,10 @@ const styles = StyleSheet.create({
   ask: { borderRadius: radius.lg, padding: space[4], gap: space[3] },
   field: { maxWidth: 160 },
   row: {
-    flexDirection: "row",
-    alignItems: "center",
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: space[3],
-    flexWrap: "wrap",
+    flexWrap: 'wrap',
   },
-  strong: { fontWeight: "600" },
+  strong: { fontWeight: '600' },
 });

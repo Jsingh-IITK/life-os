@@ -1,21 +1,10 @@
-import { Money } from "@life-os/finance-core";
-import { useState } from "react";
-import { StyleSheet } from "react-native";
+import { Money } from '@life-os/finance-core';
+import { useState } from 'react';
+import { StyleSheet } from 'react-native';
 
-import {
-  Button,
-  Card,
-  Input,
-  SectionHead,
-  Select,
-  Text,
-} from "@/components/ui";
-import { space } from "@/design/tokens";
-import {
-  useEmergencyFund,
-  usePaymentAccounts,
-  useSetEmergencyFund,
-} from "@/lib/queries/accounts";
+import { Button, Card, Input, SectionHead, Select, Text } from '@/components/ui';
+import { space } from '@/design/tokens';
+import { useEmergencyFund, usePaymentAccounts, useSetEmergencyFund } from '@/lib/queries/accounts';
 
 /**
  * Choose which account is the emergency fund, and the balance it should
@@ -27,25 +16,19 @@ export function EmergencyFundCard() {
   const accounts = usePaymentAccounts();
   const set = useSetEmergencyFund();
 
-  const assets = (accounts.data ?? []).filter((a) => a.kind === "asset");
+  const assets = (accounts.data ?? []).filter((a) => a.kind === 'asset');
   const [accountId, setAccountId] = useState<string | null>(null);
   const [targetText, setTargetText] = useState<string | null>(null);
 
-  const chosen = accountId ?? fund.data?.accountId ?? assets[0]?.id ?? "";
-  const text =
-    targetText ??
-    (fund.data?.target != null ? Money.toRupees(fund.data.target) : "");
+  const chosen = accountId ?? fund.data?.accountId ?? assets[0]?.id ?? '';
+  const text = targetText ?? (fund.data?.target != null ? Money.toRupees(fund.data.target) : '');
   const parsed = text.trim() ? Money.parseAmount(text) : null;
   const changed =
-    chosen !== (fund.data?.accountId ?? "") ||
-    (parsed?.ok ? parsed.amount : null) !== (fund.data?.target ?? null);
+    chosen !== (fund.data?.accountId ?? '') || (parsed?.ok ? parsed.amount : null) !== (fund.data?.target ?? null);
 
   return (
     <Card style={styles.panel}>
-      <SectionHead
-        title="Emergency fund"
-        subtitle="Money set aside for the unexpected"
-      />
+      <SectionHead title="Emergency fund" subtitle="Money set aside for the unexpected" />
       {assets.length === 0 ? (
         <Text variant="secondary" color="textSecondary">
           Add a bank or cash account first.
@@ -73,7 +56,7 @@ export function EmergencyFundCard() {
             </Text>
           ) : null}
           <Button
-            label={fund.data ? "Save" : "Set up emergency fund"}
+            label={fund.data ? 'Save' : 'Set up emergency fund'}
             disabled={!chosen || (parsed !== null && !parsed.ok) || !changed}
             loading={set.isPending}
             onPress={() =>
@@ -100,5 +83,5 @@ export function EmergencyFundCard() {
 
 const styles = StyleSheet.create({
   panel: { gap: space[3] },
-  left: { alignSelf: "flex-start" },
+  left: { alignSelf: 'flex-start' },
 });

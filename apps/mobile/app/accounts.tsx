@@ -23,6 +23,8 @@ import {
   useCreateAccount,
   useRenameAccount,
   usePaymentAccounts,
+  useHasChartOfAccounts,
+  useSetCountsAsSavings,
   useSetDefaultAccount,
   useSetOpeningBalance,
   type AccountBalance,
@@ -57,6 +59,9 @@ export default function AccountsScreen() {
   const openingBalance = useSetOpeningBalance();
   const payment = usePaymentAccounts();
   const setDefault = useSetDefaultAccount();
+  const chart = useHasChartOfAccounts();
+  const setSavings = useSetCountsAsSavings();
+  const savingsById = new Map((chart.data ?? []).map((a) => [a.id, a.countsAsSavings ?? false]));
   const paymentById = new Map((payment.data ?? []).map((p) => [p.id, p]));
 
   const [newName, setNewName] = useState('');
@@ -104,10 +109,7 @@ export default function AccountsScreen() {
           disabled={newName.trim().length === 0}
           loading={create.isPending}
           onPress={() =>
-            create.mutate(
-              { name: newName, accountClass: newKind as AccountClass },
-              { onSuccess: () => setNewName('') },
-            )
+            create.mutate({ name: newName, accountClass: newKind as AccountClass }, { onSuccess: () => setNewName('') })
           }
         />
       </Card>
@@ -125,7 +127,10 @@ export default function AccountsScreen() {
         if (inGroup.length === 0) return null;
         return (
           <Card key={cls} style={styles.panel}>
-            <SectionHead title={CLASS_LABEL[cls]} />
+            <SectionHead
+              title={CLASS_LABEL[cls]}
+              subtitle={cls === 'ASSET' ? 'Money moved into an account marked ✓ Savings counts as saved.' : undefined}
+            />
             {inGroup.map((account) => (
               <AccountRow
                 key={account.id}
@@ -145,6 +150,12 @@ export default function AccountsScreen() {
                   openingBalance.mutate({ accountId: account.id, amount, date: todayISO() })
                 }
                 balanceError={openingBalance.isError ? openingBalance.error.message : null}
+                // Assets only: money moved into a savings account counts as saved.
+                isSavings={account.accountClass === 'ASSET' ? (savingsById.get(account.id) ?? false) : undefined}
+                onToggleSavings={() =>
+                  setSavings.mutate({ id: account.id, value: !(savingsById.get(account.id) ?? false) })
+                }
+                togglingSavings={setSavings.isPending && setSavings.variables?.id === account.id}
               />
             ))}
           </Card>
@@ -163,6 +174,9 @@ function AccountRow({
   onArchive,
   onOpeningBalance,
   balanceError,
+  isSavings,
+  onToggleSavings,
+  togglingSavings,
 }: {
   account: AccountBalance;
   isDefault: boolean;
@@ -172,6 +186,10 @@ function AccountRow({
   onArchive: () => void;
   onOpeningBalance: (amount: Money.Paise) => void;
   balanceError: string | null;
+  /** Undefined when the account cannot hold savings. */
+  isSavings?: boolean;
+  onToggleSavings: () => void;
+  togglingSavings: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(account.name);
@@ -193,6 +211,20 @@ function AccountRow({
         </View>
         <View style={styles.actions}>
           {isDefault ? <Badge label="✓ Default" tone="brand" /> : null}
+          {isSavings !== undefined ? (
+            <Button
+              label={isSavings ? '✓ Savings' : 'Count as savings'}
+              variant={isSavings ? 'secondary' : 'ghost'}
+              size="small"
+              loading={togglingSavings}
+              accessibilityLabel={
+                isSavings
+                  ? `Stop counting ${account.name} as savings`
+                  : `Count money moved into ${account.name} as savings`
+              }
+              onPress={onToggleSavings}
+            />
+          ) : null}
           {onMakeDefault ? (
             <Button
               label="Make default"
@@ -245,10 +277,7 @@ function AccountRow({
             if (parsed?.ok && !Money.isZero(parsed.amount)) {
               // A liability's opening balance is money owed, so it is posted
               // as a credit rather than a debit.
-              const signed =
-                account.accountClass === 'LIABILITY'
-                  ? Money.negate(parsed.amount)
-                  : parsed.amount;
+              const signed = account.accountClass === 'LIABILITY' ? Money.negate(parsed.amount) : parsed.amount;
               onOpeningBalance(signed);
             }
             setBalanceText('');
@@ -270,7 +299,13 @@ function AccountRow({
 
 const styles = StyleSheet.create({
   panel: { gap: space[3] },
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[3], paddingVertical: space[2] },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space[3],
+    paddingVertical: space[2],
+  },
   rowText: { gap: 2, flexShrink: 1, minWidth: 0 },
   editor: { gap: space[3], paddingVertical: space[3] },
   actions: { flexDirection: 'row', gap: space[2], alignItems: 'center', flexWrap: 'wrap' },

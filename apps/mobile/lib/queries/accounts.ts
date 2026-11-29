@@ -12,6 +12,8 @@ export interface LedgerAccount {
   name: string;
   accountClass: AccountClass;
   parentId: string | null;
+  /** Money moved into this account counts as saved (assets only). */
+  countsAsSavings?: boolean;
 }
 
 export interface AccountBalance extends LedgerAccount {
@@ -29,7 +31,7 @@ export function useHasChartOfAccounts() {
     queryFn: async (): Promise<LedgerAccount[]> => {
       const { data, error } = await supabase
         .from('ledger_accounts')
-        .select('id, name, account_class, parent_id')
+        .select('id, name, account_class, parent_id, counts_as_savings')
         .order('account_class')
         .order('name');
 
@@ -40,6 +42,7 @@ export function useHasChartOfAccounts() {
         name: row.name as string,
         accountClass: row.account_class as AccountClass,
         parentId: (row.parent_id as string | null) ?? null,
+        countsAsSavings: (row.counts_as_savings as boolean) ?? false,
       }));
     },
   });
@@ -398,6 +401,23 @@ export function useSetEmergencyFund() {
     },
     onSuccess: () => {
       if (userId) void client.invalidateQueries({ queryKey: queryKeys.balances(userId) });
+    },
+  });
+}
+
+/** Marks an asset account as savings, or not: money moved into it counts as saved. */
+export function useSetCountsAsSavings() {
+  const client = useQueryClient();
+  const userId = useUserId();
+
+  return useMutation({
+    mutationFn: async ({ id, value }: { id: string; value: boolean }) => {
+      const { error } = await supabase.from('ledger_accounts').update({ counts_as_savings: value }).eq('id', id);
+      if (error) throw new Error(error.message);
+    },
+    onSuccess: () => {
+      if (!userId) return;
+      for (const key of ledgerCaches(userId)) void client.invalidateQueries({ queryKey: key });
     },
   });
 }

@@ -1,9 +1,9 @@
-import { Measures, Records, type Grams } from "@life-os/fitness-core";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { useMemo, useState } from "react";
+import { Measures, Records, type Grams } from '@life-os/fitness-core';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useMemo, useState } from 'react';
 
-import { ExercisePicker } from "@/components/fitness/ExercisePicker";
-import { Pressable, StyleSheet, View } from "react-native";
+import { ExercisePicker } from '@/components/fitness/ExercisePicker';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import {
   Badge,
@@ -17,9 +17,9 @@ import {
   Text,
   DateField,
   isValidDate,
-} from "@/components/ui";
-import { space } from "@/design/tokens";
-import { dayLabel, formatEstimate, nextTarget } from "@/lib/fitness-format";
+} from '@/components/ui';
+import { space } from '@/design/tokens';
+import { dayLabel, formatEstimate, nextTarget } from '@/lib/fitness-format';
 import {
   useAddSessionExercise,
   useCompleteSession,
@@ -33,7 +33,7 @@ import {
   useWorkoutSession,
   type SessionExercise,
   type WorkoutSessionDetail,
-} from "@/lib/queries/fitness";
+} from '@/lib/queries/fitness';
 
 /**
  * Logging a workout, set by set. Functional first version; the visual design
@@ -45,10 +45,7 @@ import {
  */
 
 /** A logged set in the shape the engines read. */
-function toLogged(
-  session: WorkoutSessionDetail,
-  exercise: SessionExercise,
-): Records.LoggedSet[] {
+function toLogged(session: WorkoutSessionDetail, exercise: SessionExercise): Records.LoggedSet[] {
   return exercise.sets.map((s) => ({
     sessionId: session.id,
     performedOn: session.performedOn,
@@ -61,12 +58,10 @@ function toLogged(
   }));
 }
 
-const load = (s: Records.LoggedSet) =>
-  Measures.formatWeight(Records.effectiveLoad(s));
+const load = (s: Records.LoggedSet) => Measures.formatWeight(Records.effectiveLoad(s));
 
 function prescription(e: SessionExercise): string {
-  const reps =
-    e.repMin === e.repMax ? `${e.repMin}` : `${e.repMin}–${e.repMax}`;
+  const reps = e.repMin === e.repMax ? `${e.repMin}` : `${e.repMin}–${e.repMax}`;
   return `${e.targetSets} × ${reps} · rest ${Measures.formatDuration(Measures.seconds(e.restSeconds))}`;
 }
 
@@ -77,38 +72,33 @@ function lastTime(history: readonly Records.LoggedSet[]): string | null {
   if (!last) return null;
   const sets = working.filter((s) => s.sessionId === last.sessionId);
   const byLoad = new Map<string, number[]>();
-  for (const s of sets)
-    byLoad.set(load(s), [...(byLoad.get(load(s)) ?? []), s.reps]);
+  for (const s of sets) byLoad.set(load(s), [...(byLoad.get(load(s)) ?? []), s.reps]);
   return (
-    [...byLoad.entries()]
-      .map(([l, reps]) => `${l} × ${reps.join(", ")}`)
-      .join(" · ") + ` (${dayLabel(last.performedOn)})`
+    [...byLoad.entries()].map(([l, reps]) => `${l} × ${reps.join(', ')}`).join(' · ') +
+    ` (${dayLabel(last.performedOn)})`
   );
 }
 
 function recordText(r: Records.NewRecord): string {
   switch (r.kind) {
-    case "heaviest":
+    case 'heaviest':
       return `New heaviest: ${Measures.formatWeight(r.current.load)} (was ${Measures.formatWeight(r.previous)})`;
-    case "estimated_one_rep_max":
+    case 'estimated_one_rep_max':
       return `New estimated 1RM: ${formatEstimate(r.current.estimate)} (Epley, an estimate)`;
-    case "session_volume":
+    case 'session_volume':
       return `Most volume in a session: ${Measures.formatVolume(r.current.volume)}`;
-    case "reps_at_load":
+    case 'reps_at_load':
       return `Most reps at ${Measures.formatWeight(r.current.load)}: ${r.current.reps} (was ${r.previous})`;
   }
 }
 
 export default function WorkoutScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const sessionId = typeof id === "string" ? id : "";
+  const sessionId = typeof id === 'string' ? id : '';
   const session = useWorkoutSession(sessionId);
   const complete = useCompleteSession(sessionId);
   const [correcting, setCorrecting] = useState(false);
-  const exerciseIds = useMemo(
-    () => (session.data?.exercises ?? []).map((e) => e.exerciseId),
-    [session.data],
-  );
+  const exerciseIds = useMemo(() => (session.data?.exercises ?? []).map((e) => e.exerciseId), [session.data]);
   const history = useExerciseHistory(exerciseIds, sessionId);
 
   if (session.isPending) {
@@ -122,33 +112,26 @@ export default function WorkoutScreen() {
   if (session.isError) {
     return (
       <Screen eyebrow="WORKOUT" title="Workout">
-        <ErrorState
-          message={session.error.message}
-          onRetry={() => void session.refetch()}
-        />
+        <ErrorState message={session.error.message} onRetry={() => void session.refetch()} />
       </Screen>
     );
   }
 
   const s = session.data;
-  const editable = s.status === "in_progress" || correcting;
+  const editable = s.status === 'in_progress' || correcting;
   const allSets = s.exercises.flatMap((e) => toLogged(s, e));
   const working = allSets.filter(Records.isWorkingSet);
-  const volume = Measures.totalVolume(
-    working.map((x) => ({ weight: Records.effectiveLoad(x), reps: x.reps })),
-  );
+  const volume = Measures.totalVolume(working.map((x) => ({ weight: Records.effectiveLoad(x), reps: x.reps })));
   const prescribed = s.exercises.reduce((n, e) => n + e.targetSets, 0);
 
   return (
     <Screen
       eyebrow={dayLabel(s.performedOn).toUpperCase()}
       title={s.name}
-      subtitle={`${working.length} of ${prescribed} working sets · ${Measures.formatVolume(volume)} volume`}
-    >
+      subtitle={`${working.length} of ${prescribed} working sets · ${Measures.formatVolume(volume)} volume`}>
       {history.isError ? (
         <Text variant="caption" color="textSecondary">
-          Past sessions could not be loaded, so targets and records are not
-          shown.
+          Past sessions could not be loaded, so targets and records are not shown.
         </Text>
       ) : null}
 
@@ -166,17 +149,17 @@ export default function WorkoutScreen() {
       {editable ? <AddExerciseCard session={s} /> : null}
 
       <Card style={styles.panel}>
-        {s.status === "completed" ? (
+        {s.status === 'completed' ? (
           <View style={styles.doneRow}>
             <Badge label="✓ Completed" tone="success" />
             <Button
-              label={correcting ? "Done editing" : "Edit sets"}
+              label={correcting ? 'Done editing' : 'Edit sets'}
               variant="secondary"
               size="small"
               onPress={() => setCorrecting((c) => !c)}
             />
           </View>
-        ) : s.status === "skipped" ? (
+        ) : s.status === 'skipped' ? (
           <Badge label="– Skipped" tone="neutral" />
         ) : (
           <>
@@ -199,7 +182,7 @@ export default function WorkoutScreen() {
           </>
         )}
       </Card>
-      {s.status !== "skipped" ? <ManageSessionCard session={s} /> : null}
+      {s.status !== 'skipped' ? <ManageSessionCard session={s} /> : null}
     </Screen>
   );
 }
@@ -217,12 +200,7 @@ function ManageSessionCard({ session }: { session: WorkoutSessionDetail }) {
   return (
     <Card style={styles.panel}>
       <SectionHead title="Manage" />
-      <DateField
-        label="Date of this workout"
-        value={date}
-        onChange={setDate}
-        today={today}
-      />
+      <DateField label="Date of this workout" value={date} onChange={setDate} today={today} />
       {date !== session.performedOn ? (
         <Button
           label="Move to this date"
@@ -249,24 +227,14 @@ function ManageSessionCard({ session }: { session: WorkoutSessionDetail }) {
               loading={remove.isPending}
               onPress={() =>
                 remove.mutate(undefined, {
-                  onSuccess: () => router.replace("/workouts"),
+                  onSuccess: () => router.replace('/workouts'),
                 })
               }
             />
-            <Button
-              label="Keep it"
-              variant="ghost"
-              size="small"
-              onPress={() => setConfirming(false)}
-            />
+            <Button label="Keep it" variant="ghost" size="small" onPress={() => setConfirming(false)} />
           </>
         ) : (
-          <Button
-            label="Delete workout"
-            variant="ghost"
-            size="small"
-            onPress={() => setConfirming(true)}
-          />
+          <Button label="Delete workout" variant="ghost" size="small" onPress={() => setConfirming(true)} />
         )}
       </View>
       {confirming ? (
@@ -287,38 +255,26 @@ function ManageSessionCard({ session }: { session: WorkoutSessionDetail }) {
 function AddExerciseCard({ session }: { session: WorkoutSessionDetail }) {
   const [open, setOpen] = useState(false);
   const add = useAddSessionExercise(session.id);
-  const nextOrder =
-    session.exercises.reduce((m, e) => Math.max(m, e.orderIndex), 0) + 1;
+  const nextOrder = session.exercises.reduce((m, e) => Math.max(m, e.orderIndex), 0) + 1;
 
   return (
     <Card style={styles.panel}>
       {open ? (
         <>
-          <SectionHead
-            title="Add an exercise"
-            subtitle="Joins this workout only. Your plan stays as it is."
-          />
+          <SectionHead title="Add an exercise" subtitle="Joins this workout only. Your plan stays as it is." />
           <ExercisePicker
             exclude={session.exercises.map((e) => e.exerciseId)}
             busy={add.isPending}
             error={add.isError ? add.error.message : null}
             confirmLabel="Add to workout"
             onPick={(exercise, prescription) =>
-              add.mutate(
-                { exercise, orderIndex: nextOrder, ...prescription },
-                { onSuccess: () => setOpen(false) },
-              )
+              add.mutate({ exercise, orderIndex: nextOrder, ...prescription }, { onSuccess: () => setOpen(false) })
             }
             onCancel={() => setOpen(false)}
           />
         </>
       ) : (
-        <Button
-          label="＋ Add exercise"
-          variant="secondary"
-          onPress={() => setOpen(true)}
-          style={styles.progressLink}
-        />
+        <Button label="＋ Add exercise" variant="secondary" onPress={() => setOpen(true)} style={styles.progressLink} />
       )}
     </Card>
   );
@@ -350,29 +306,26 @@ function ExerciseCard({
 
   // Pre-fill from the last set logged now, else the last working load before.
   const lastNow = exercise.sets[exercise.sets.length - 1];
-  const [kg, setKg] = useState(
-    lastNow ? Measures.toKilograms(lastNow.weight) : "",
-  );
-  const [reps, setReps] = useState(lastNow ? String(lastNow.reps) : "");
+  const [kg, setKg] = useState(lastNow ? Measures.toKilograms(lastNow.weight) : '');
+  const [reps, setReps] = useState(lastNow ? String(lastNow.reps) : '');
   const [warmup, setWarmup] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
   const submit = () => {
     let weight: Grams;
     try {
-      weight = Measures.fromKilograms(kg === "" ? "0" : kg);
+      weight = Measures.fromKilograms(kg === '' ? '0' : kg);
     } catch {
-      setFormError("Weight must be in kg, up to 3 decimals (e.g. 22.5).");
+      setFormError('Weight must be in kg, up to 3 decimals (e.g. 22.5).');
       return;
     }
     const repCount = Number(reps);
     if (!Number.isInteger(repCount) || repCount < 0 || repCount > 1000) {
-      setFormError("Reps must be a whole number.");
+      setFormError('Reps must be a whole number.');
       return;
     }
     setFormError(null);
-    const nextIndex =
-      exercise.sets.reduce((m, x) => Math.max(m, x.setIndex), 0) + 1;
+    const nextIndex = exercise.sets.reduce((m, x) => Math.max(m, x.setIndex), 0) + 1;
     log.mutate(
       {
         sessionExerciseId: exercise.id,
@@ -395,12 +348,8 @@ function ExerciseCard({
         subtitle={prescription(exercise)}
         trailing={
           <Badge
-            label={
-              done >= exercise.targetSets
-                ? `✓ ${done}/${exercise.targetSets}`
-                : `${done}/${exercise.targetSets}`
-            }
-            tone={done >= exercise.targetSets ? "success" : "neutral"}
+            label={done >= exercise.targetSets ? `✓ ${done}/${exercise.targetSets}` : `${done}/${exercise.targetSets}`}
+            tone={done >= exercise.targetSets ? 'success' : 'neutral'}
           />
         }
       />
@@ -440,8 +389,8 @@ function ExerciseCard({
           return (
             <View key={set.id} style={styles.setRow}>
               <Text variant="secondary" tabular>
-                {set.isWarmup ? "W" : String(workingNumber)}
-                {"  "}
+                {set.isWarmup ? 'W' : String(workingNumber)}
+                {'  '}
                 {Measures.formatWeight(set.weight)} × {set.reps}
               </Text>
               {set.isWarmup ? <Badge label="Warm-up" /> : null}
@@ -461,23 +410,13 @@ function ExerciseCard({
       )}
 
       {records.map((r) => (
-        <Badge
-          key={r.kind + recordText(r)}
-          label={`★ ${recordText(r)}`}
-          tone="success"
-        />
+        <Badge key={r.kind + recordText(r)} label={`★ ${recordText(r)}`} tone="success" />
       ))}
 
       {editable ? (
         <View style={styles.form}>
           <View style={styles.field}>
-            <Input
-              label="kg"
-              numeric
-              value={kg}
-              onChangeText={setKg}
-              placeholder="0 = bodyweight"
-            />
+            <Input label="kg" numeric value={kg} onChangeText={setKg} placeholder="0 = bodyweight" />
           </View>
           <View style={styles.field}>
             <Input label="Reps" numeric value={reps} onChangeText={setReps} />
@@ -488,19 +427,15 @@ function ExerciseCard({
             aria-checked={warmup}
             accessibilityLabel="Warm-up set"
             onPress={() => setWarmup((w) => !w)}
-            style={styles.toggle}
-          >
-            <Badge
-              label={warmup ? "✓ Warm-up" : "Warm-up"}
-              tone={warmup ? "info" : "neutral"}
-            />
+            style={styles.toggle}>
+            <Badge label={warmup ? '✓ Warm-up' : 'Warm-up'} tone={warmup ? 'info' : 'neutral'} />
           </Pressable>
           <Button
             label="Log set"
             size="small"
             accessibilityLabel={`Log set for ${exercise.name}`}
             loading={log.isPending}
-            disabled={reps === ""}
+            disabled={reps === ''}
             onPress={submit}
           />
         </View>
@@ -534,24 +469,24 @@ function ExerciseCard({
 
 const styles = StyleSheet.create({
   doneRow: {
-    flexDirection: "row",
-    alignItems: "center",
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: space[3],
-    flexWrap: "wrap",
+    flexWrap: 'wrap',
   },
   panel: { gap: space[2] },
-  setRow: { flexDirection: "row", alignItems: "center", gap: space[3] },
+  setRow: { flexDirection: 'row', alignItems: 'center', gap: space[3] },
   form: {
-    flexDirection: "row",
-    alignItems: "flex-end",
+    flexDirection: 'row',
+    alignItems: 'flex-end',
     gap: space[2],
-    flexWrap: "wrap",
+    flexWrap: 'wrap',
   },
   field: { width: 110 },
-  progressLink: { alignSelf: "flex-start" },
+  progressLink: { alignSelf: 'flex-start' },
   toggle: {
     paddingBottom: space[2],
     minHeight: 44,
-    justifyContent: "flex-end",
+    justifyContent: 'flex-end',
   },
 });

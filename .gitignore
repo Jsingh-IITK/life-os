@@ -39,3 +39,4 @@ scripts/.smoke-last.png
 scripts/.after-signin.png
 scripts/.shots/
 scripts/.home.png
+.playwright-mcp/

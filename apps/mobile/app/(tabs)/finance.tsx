@@ -120,8 +120,14 @@ export default function FinanceScreen() {
         <Metric
           label="Saved this month"
           value={s ? Money.formatINR(s.saved) : '—'}
-          // Exactly as month_summary defines it: income minus spending, over income.
-          footnote={s?.savingsRate === null || s === undefined ? 'No income yet' : `${Math.round(s.savingsRate * 100)}% of income`}
+          // Saved = moved into the accounts marked as savings; left over = income not spent.
+          footnote={
+            s === undefined
+              ? undefined
+              : [s.savingsRate === null ? null : `${Math.round(s.savingsRate * 100)}% of income`, `${compact(s.leftOver)} left over`]
+                  .filter(Boolean)
+                  .join(' · ')
+          }
         />
         <Metric label="Net worth" value={balances.isSuccess ? Money.formatINR(worth) : '—'} footnote="Assets minus liabilities" />
       </Grid>

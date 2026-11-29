@@ -1,7 +1,7 @@
-import { Goals, Money } from "@life-os/finance-core";
-import { useRouter } from "expo-router";
-import { useMemo, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Goals, Money } from '@life-os/finance-core';
+import { useRouter } from 'expo-router';
+import { useMemo, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 
 import {
   Badge,
@@ -14,16 +14,11 @@ import {
   Screen,
   SectionHead,
   Text,
-} from "@/components/ui";
-import { space } from "@/design/tokens";
-import { useHasChartOfAccounts } from "@/lib/queries/accounts";
-import {
-  monthKey,
-  monthLabel,
-  useBudget,
-  useSaveBudget,
-} from "@/lib/queries/budgets";
-import { useMonthSummary } from "@/lib/queries/summary";
+} from '@/components/ui';
+import { space } from '@/design/tokens';
+import { useHasChartOfAccounts } from '@/lib/queries/accounts';
+import { monthKey, monthLabel, useBudget, useSaveBudget } from '@/lib/queries/budgets';
+import { useMonthSummary } from '@/lib/queries/summary';
 
 export default function BudgetScreen() {
   const router = useRouter();
@@ -34,10 +29,7 @@ export default function BudgetScreen() {
   const monthly = useMonthSummary(month);
   const [editing, setEditing] = useState(false);
 
-  const categories = useMemo(
-    () => (accounts.data ?? []).filter((a) => a.accountClass === "EXPENSE"),
-    [accounts.data],
-  );
+  const categories = useMemo(() => (accounts.data ?? []).filter((a) => a.accountClass === 'EXPENSE'), [accounts.data]);
 
   if (accounts.isPending || budget.isPending) {
     return (
@@ -50,20 +42,14 @@ export default function BudgetScreen() {
   if (budget.isError) {
     return (
       <Screen eyebrow="FINANCE" title="Budget">
-        <ErrorState
-          message={budget.error.message}
-          onRetry={() => void budget.refetch()}
-        />
+        <ErrorState message={budget.error.message} onRetry={() => void budget.refetch()} />
       </Screen>
     );
   }
 
   const { summary, savingsTarget } = budget.data!;
   const saved = monthly.data?.saved;
-  const goal =
-    savingsTarget !== null && saved !== undefined
-      ? Goals.progress(saved, savingsTarget)
-      : null;
+  const goal = savingsTarget !== null && saved !== undefined ? Goals.progress(saved, savingsTarget) : null;
   const hasBudget = summary.allocations.length > 0 || savingsTarget !== null;
 
   if (editing || !hasBudget) {
@@ -76,10 +62,7 @@ export default function BudgetScreen() {
         saving={save.isPending}
         error={save.isError ? save.error.message : null}
         onSave={(allocations, savingsTarget) =>
-          save.mutate(
-            { allocations, savingsTarget },
-            { onSuccess: () => setEditing(false) },
-          )
+          save.mutate({ allocations, savingsTarget }, { onSuccess: () => setEditing(false) })
         }
         onCancel={hasBudget ? () => setEditing(false) : () => router.back()}
       />
@@ -90,32 +73,18 @@ export default function BudgetScreen() {
     <Screen
       eyebrow={monthLabel(month).toUpperCase()}
       title="Budget"
-      subtitle={`${Money.formatINR(summary.totalActual)} of ${Money.formatINR(summary.totalPlanned)} planned`}
-    >
+      subtitle={`${Money.formatINR(summary.totalActual)} of ${Money.formatINR(summary.totalPlanned)} planned`}>
       <Card style={styles.overview}>
         <SectionHead
           title="This month"
-          trailing={
-            <Button
-              label="Edit"
-              variant="ghost"
-              size="small"
-              onPress={() => setEditing(true)}
-            />
-          }
+          trailing={<Button label="Edit" variant="ghost" size="small" onPress={() => setEditing(true)} />}
         />
 
         <ProgressBar
           value={summary.utilisation}
           label="Overall"
           detail={`${Math.round(summary.utilisation * 100)}%`}
-          tone={
-            summary.utilisation > 1
-              ? "danger"
-              : summary.utilisation >= 0.85
-                ? "warning"
-                : "brand"
-          }
+          tone={summary.utilisation > 1 ? 'danger' : summary.utilisation >= 0.85 ? 'warning' : 'brand'}
         />
 
         <View style={styles.totals}>
@@ -143,8 +112,7 @@ export default function BudgetScreen() {
 
         {summary.overCategories.length > 0 ? (
           <Text variant="caption" color="danger">
-            Over in{" "}
-            {summary.overCategories.map((c) => c.categoryName).join(", ")}.
+            Over in {summary.overCategories.map((c) => c.categoryName).join(', ')}.
           </Text>
         ) : null}
       </Card>
@@ -154,7 +122,7 @@ export default function BudgetScreen() {
           title="Savings"
           trailing={
             <Button
-              label={savingsTarget === null ? "Set a goal" : "Edit"}
+              label={savingsTarget === null ? 'Set a goal' : 'Edit'}
               variant="ghost"
               size="small"
               onPress={() => setEditing(true)}
@@ -171,14 +139,13 @@ export default function BudgetScreen() {
             />
             <Text variant="caption" color="textSecondary">
               {goal.reached
-                ? "✓ Goal reached this month."
-                : `${Money.formatINR(goal.remaining)} to go. Saved = income minus spending.`}
+                ? '✓ Goal reached this month.'
+                : `${Money.formatINR(goal.remaining)} to go. Saved = money moved into your savings accounts.`}
             </Text>
           </>
         ) : (
           <Text variant="secondary" color="textSecondary">
-            How much do you want to save this month? Set a goal and see how
-            close you get.
+            How much do you want to move into savings this month? Set a goal and see how close you get.
           </Text>
         )}
       </Card>
@@ -191,25 +158,16 @@ export default function BudgetScreen() {
               <Text variant="secondary">{a.categoryName}</Text>
               {/* Health is stated in words as well as colour, so the warning
                   does not depend on colour perception. */}
-              {a.health === "over" ? (
-                <Badge
-                  label={`${Money.formatINR(a.overspend)} over`}
-                  tone="danger"
-                />
-              ) : a.health === "close" ? (
+              {a.health === 'over' ? (
+                <Badge label={`${Money.formatINR(a.overspend)} over`} tone="danger" />
+              ) : a.health === 'close' ? (
                 <Badge label="Nearly spent" tone="warning" />
               ) : null}
             </View>
             <ProgressBar
               value={a.utilisation}
               detail={`${Money.formatINR(a.actual)} / ${Money.formatINR(a.available)}`}
-              tone={
-                a.health === "over"
-                  ? "danger"
-                  : a.health === "close"
-                    ? "warning"
-                    : "brand"
-              }
+              tone={a.health === 'over' ? 'danger' : a.health === 'close' ? 'warning' : 'brand'}
             />
           </View>
         ))}
@@ -234,10 +192,7 @@ function BudgetEditor({
   existingSavings: Money.Paise | null;
   saving: boolean;
   error: string | null;
-  onSave: (
-    drafts: { categoryId: string; planned: Money.Paise }[],
-    savingsTarget: Money.Paise | null,
-  ) => void;
+  onSave: (drafts: { categoryId: string; planned: Money.Paise }[], savingsTarget: Money.Paise | null) => void;
   onCancel: () => void;
 }) {
   const [amounts, setAmounts] = useState<Record<string, string>>(() => {
@@ -247,35 +202,23 @@ function BudgetEditor({
   });
 
   const parsed = categories.map((c) => {
-    const text = amounts[c.id] ?? "";
-    const result = text.trim()
-      ? Money.parseAmount(text)
-      : ({ ok: true, amount: 0 } as const);
+    const text = amounts[c.id] ?? '';
+    const result = text.trim() ? Money.parseAmount(text) : ({ ok: true, amount: 0 } as const);
     return { category: c, text, result };
   });
 
-  const [savingsText, setSavingsText] = useState(
-    existingSavings === null ? "" : Money.toRupees(existingSavings),
-  );
-  const savingsResult = savingsText.trim()
-    ? Money.parseAmount(savingsText)
-    : null;
+  const [savingsText, setSavingsText] = useState(existingSavings === null ? '' : Money.toRupees(existingSavings));
+  const savingsResult = savingsText.trim() ? Money.parseAmount(savingsText) : null;
 
   const firstError =
-    parsed.find((p) => !p.result.ok) ??
-    (savingsResult && !savingsResult.ok ? savingsResult : undefined);
-  const total = Money.sum(
-    parsed
-      .filter((p) => p.result.ok)
-      .map((p) => (p.result as { amount: Money.Paise }).amount),
-  );
+    parsed.find((p) => !p.result.ok) ?? (savingsResult && !savingsResult.ok ? savingsResult : undefined);
+  const total = Money.sum(parsed.filter((p) => p.result.ok).map((p) => (p.result as { amount: Money.Paise }).amount));
 
   return (
     <Screen
       eyebrow={monthLabel(month).toUpperCase()}
       title="Set your budget"
-      subtitle="Leave a category blank to leave it unbudgeted."
-    >
+      subtitle="Leave a category blank to leave it unbudgeted.">
       <Card style={styles.list}>
         <Input
           label="How much do you want to save this month?"
@@ -284,9 +227,7 @@ function BudgetEditor({
           onChangeText={setSavingsText}
           keyboardType="decimal-pad"
           numeric
-          error={
-            savingsResult && !savingsResult.ok ? savingsResult.reason : null
-          }
+          error={savingsResult && !savingsResult.ok ? savingsResult.reason : null}
         />
       </Card>
 
@@ -298,9 +239,7 @@ function BudgetEditor({
               label={category.name}
               placeholder="0"
               value={text}
-              onChangeText={(v) =>
-                setAmounts((prev) => ({ ...prev, [category.id]: v }))
-              }
+              onChangeText={(v) => setAmounts((prev) => ({ ...prev, [category.id]: v }))}
               keyboardType="decimal-pad"
               numeric
               error={!result.ok ? result.reason : null}
@@ -323,7 +262,7 @@ function BudgetEditor({
         ) : null}
         <View style={styles.actions}>
           <Button
-            label={saving ? "Saving…" : "Save budget"}
+            label={saving ? 'Saving…' : 'Save budget'}
             loading={saving}
             disabled={!!firstError}
             onPress={() =>
@@ -347,16 +286,16 @@ function BudgetEditor({
 
 const styles = StyleSheet.create({
   overview: { gap: space[3] },
-  totals: { flexDirection: "row", gap: space[6], flexWrap: "wrap" },
+  totals: { flexDirection: 'row', gap: space[6], flexWrap: 'wrap' },
   total: { gap: 2 },
   list: { gap: space[4] },
   row: { gap: space[2] },
   rowHead: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
     gap: space[2],
   },
   editorRow: { gap: space[1] },
-  actions: { flexDirection: "row", gap: space[3], alignItems: "center" },
+  actions: { flexDirection: 'row', gap: space[3], alignItems: 'center' },
 });

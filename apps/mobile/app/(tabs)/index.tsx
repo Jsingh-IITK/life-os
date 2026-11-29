@@ -1,9 +1,9 @@
-import { Goals, Money } from "@life-os/finance-core";
-import { useRouter } from "expo-router";
-import { StyleSheet, View } from "react-native";
+import { Goals, Money } from '@life-os/finance-core';
+import { useRouter } from 'expo-router';
+import { StyleSheet, View } from 'react-native';
 
-import { ColumnChart, DonutChart, RankedBars } from "@/components/charts";
-import { WeekStrip } from "@/components/fitness/WeekStrip";
+import { ColumnChart, DonutChart, RankedBars } from '@/components/charts';
+import { WeekStrip } from '@/components/fitness/WeekStrip';
 import {
   Button,
   Card,
@@ -19,20 +19,12 @@ import {
   Screen,
   SectionHead,
   Text,
-} from "@/components/ui";
-import { fontFamily, space } from "@/design/tokens";
-import {
-  amountTone,
-  signedAmount,
-  transactionMeta,
-  transactionTitle,
-} from "@/lib/format";
-import {
-  useEmergencyFund,
-  useHasChartOfAccounts,
-} from "@/lib/queries/accounts";
-import { monthKey, useBudget } from "@/lib/queries/budgets";
-import { ACTIVITY_LABELS, dayLabel } from "@/lib/fitness-format";
+} from '@/components/ui';
+import { fontFamily, space } from '@/design/tokens';
+import { amountTone, signedAmount, transactionMeta, transactionTitle } from '@/lib/format';
+import { useEmergencyFund, useHasChartOfAccounts } from '@/lib/queries/accounts';
+import { monthKey, useBudget } from '@/lib/queries/budgets';
+import { ACTIVITY_LABELS, dayLabel } from '@/lib/fitness-format';
 import {
   localDateISO,
   useFitnessWeek,
@@ -40,32 +32,14 @@ import {
   useTrainingPlan,
   useWorkoutDiary,
   WEEKDAY_NAMES,
-} from "@/lib/queries/fitness";
-import { greetingFor, useProfile } from "@/lib/queries/profile";
-import {
-  useCategorySpend,
-  useMonthSummaries,
-  useMonthSummary,
-} from "@/lib/queries/summary";
-import { useTransactions } from "@/lib/queries/transactions";
-import { Consistency, Records } from "@life-os/fitness-core";
+} from '@/lib/queries/fitness';
+import { greetingFor, useProfile } from '@/lib/queries/profile';
+import { useCategorySpend, useMonthSummaries, useMonthSummary } from '@/lib/queries/summary';
+import { useTransactions } from '@/lib/queries/transactions';
+import { Consistency, Records } from '@life-os/fitness-core';
 
-const MONTHS = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-];
-const compact = (paise: number) =>
-  Money.formatCompactINR(Money.paise(Math.round(paise)));
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const compact = (paise: number) => Money.formatCompactINR(Money.paise(Math.round(paise)));
 
 /**
  * Home: both modules at a glance (docs/design/DIRECTION_B.md, Step 3).
@@ -92,15 +66,8 @@ export default function HomeScreen() {
   // Never any part of the email address: a display name, or no name at all.
   const title = greetingFor(profile.data?.displayName);
   const now = new Date();
-  const eyebrow =
-    `${WEEKDAY_NAMES[(now.getDay() + 6) % 7]} ${now.getDate()} ${MONTHS[now.getMonth()]}`.toUpperCase();
-  const quickAdd = (
-    <Button
-      pill
-      label="＋ Quick add"
-      onPress={() => router.push("/assistant")}
-    />
-  );
+  const eyebrow = `${WEEKDAY_NAMES[(now.getDay() + 6) % 7]} ${now.getDate()} ${MONTHS[now.getMonth()]}`.toUpperCase();
+  const quickAdd = <Button pill label="＋ Quick add" onPress={() => router.push('/assistant')} />;
 
   if (accounts.isPending || summary.isPending) {
     return (
@@ -112,10 +79,7 @@ export default function HomeScreen() {
   if (summary.isError) {
     return (
       <Screen eyebrow={eyebrow} title={title}>
-        <ErrorState
-          message={summary.error.message}
-          onRetry={() => void summary.refetch()}
-        />
+        <ErrorState message={summary.error.message} onRetry={() => void summary.refetch()} />
       </Screen>
     );
   }
@@ -126,7 +90,7 @@ export default function HomeScreen() {
           title="Set up your accounts to begin"
           description="One tap creates your accounts and categories. Nothing is posted; every balance starts at zero."
           actionLabel="Go to Finance"
-          onAction={() => router.push("/finance")}
+          onAction={() => router.push('/finance')}
         />
       </Screen>
     );
@@ -147,11 +111,10 @@ export default function HomeScreen() {
 
   // Goals: the user's own targets against what the ledger says.
   const savingsTarget = budget.data?.savingsTarget ?? null;
-  const savings =
-    savingsTarget === null ? null : Goals.progress(s.saved, savingsTarget);
+  const savings = savingsTarget === null ? null : Goals.progress(s.saved, savingsTarget);
+  const hasSavingsAccount = (accounts.data ?? []).some((a) => a.countsAsSavings);
   const ef = fund.data ?? null;
-  const efGoal =
-    ef?.target != null ? Goals.progress(ef.balance, ef.target) : null;
+  const efGoal = ef?.target != null ? Goals.progress(ef.balance, ef.target) : null;
   const covered = ef
     ? Goals.monthsCovered(
         ef.balance,
@@ -160,46 +123,38 @@ export default function HomeScreen() {
     : null;
 
   // The next planned training day, rest left out.
-  const nextUp = Array.from({ length: 7 }, (_, i) =>
-    Consistency.addDays(today, i + 1),
-  )
+  const nextUp = Array.from({ length: 7 }, (_, i) => Consistency.addDays(today, i + 1))
     .map((date) => ({
       date,
-      day: plan.data?.days.find(
-        (d) => d.weekday === Consistency.isoWeekdayOf(date),
-      ),
+      day: plan.data?.days.find((d) => d.weekday === Consistency.isoWeekdayOf(date)),
     }))
-    .find((x) => x.day && x.day.kind !== "recovery");
+    .find((x) => x.day && x.day.kind !== 'recovery');
 
   // The most recent finished session of either kind.
-  const last = (diary.data ?? []).find(
-    (e) => e.kind === "conditioning" || e.status === "completed",
-  );
+  const last = (diary.data ?? []).find((e) => e.kind === 'conditioning' || e.status === 'completed');
   const lastLine = !last
     ? null
-    : last.kind === "workout"
+    : last.kind === 'workout'
       ? `${last.name} · ${dayLabel(last.date)} · ${last.exercises.flatMap((e) => e.sets).filter(Records.isWorkingSet).length} sets`
-      : `${ACTIVITY_LABELS[last.activity] ?? "Session"} · ${dayLabel(last.date)} · ${Math.round(last.durationSeconds / 60)} min`;
+      : `${ACTIVITY_LABELS[last.activity] ?? 'Session'} · ${dayLabel(last.date)} · ${Math.round(last.durationSeconds / 60)} min`;
 
   // Today, in a few warm words: what the plan says and how it went.
   const heroTitle = (() => {
     switch (todayDay?.status) {
-      case "done":
-        return "Done for today. Nice work.";
-      case "in_progress":
-        return `${todayLabel ?? "Workout"} in progress.`;
-      case "skipped":
-        return "Taking today off. Back at it tomorrow.";
-      case "rest":
-        return "Rest day. Recover well.";
-      case "upcoming":
-      case "partial":
-      case "optional":
-        return todayLabel ? `${todayLabel} day today.` : "Training today.";
+      case 'done':
+        return 'Done for today. Nice work.';
+      case 'in_progress':
+        return `${todayLabel ?? 'Workout'} in progress.`;
+      case 'skipped':
+        return 'Taking today off. Back at it tomorrow.';
+      case 'rest':
+        return 'Rest day. Recover well.';
+      case 'upcoming':
+      case 'partial':
+      case 'optional':
+        return todayLabel ? `${todayLabel} day today.` : 'Training today.';
       default:
-        return s.transactionCount === 0
-          ? "Welcome. A fresh start."
-          : "Good to see you.";
+        return s.transactionCount === 0 ? 'Welcome. A fresh start.' : 'Good to see you.';
     }
   })();
 
@@ -212,21 +167,19 @@ export default function HomeScreen() {
       : null,
     w && w.planned > 0
       ? w.remaining > 0
-        ? `${w.remaining} session${w.remaining === 1 ? "" : "s"} to go this week`
-        : "every session this week done"
+        ? `${w.remaining} session${w.remaining === 1 ? '' : 's'} to go this week`
+        : 'every session this week done'
       : null,
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(' · ');
 
   // Today's one training action, then the money one.
   const todayAction = (() => {
-    if (!todayDay || todayDay.status === "skipped") return null;
-    if (todayDay.kind === "gym" && todayDay.templateId) {
-      if (todayDay.status === "done") return null;
-      const label = todaySessionId
-        ? "Continue workout →"
-        : `Start ${todayLabel ?? "workout"} →`;
+    if (!todayDay || todayDay.status === 'skipped') return null;
+    if (todayDay.kind === 'gym' && todayDay.templateId) {
+      if (todayDay.status === 'done') return null;
+      const label = todaySessionId ? 'Continue workout →' : `Start ${todayLabel ?? 'workout'} →`;
       return (
         <Button
           pill
@@ -243,17 +196,8 @@ export default function HomeScreen() {
         />
       );
     }
-    if (
-      (todayDay.kind === "striking" || todayDay.kind === "optional") &&
-      todayDay.status !== "done"
-    ) {
-      return (
-        <Button
-          pill
-          label="Log today's session →"
-          onPress={() => router.push("/fitness")}
-        />
-      );
+    if ((todayDay.kind === 'striking' || todayDay.kind === 'optional') && todayDay.status !== 'done') {
+      return <Button pill label="Log today's session →" onPress={() => router.push('/fitness')} />;
     }
     return null;
   })();
@@ -279,45 +223,33 @@ export default function HomeScreen() {
               </Text>
             </View>
           ) : undefined
-        }
-      >
+        }>
         {todayAction}
-        <Button
-          pill
-          variant="secondary"
-          label="Add expense"
-          onPress={() => router.push("/transaction/new")}
-        />
+        <Button pill variant="secondary" label="Add expense" onPress={() => router.push('/transaction/new')} />
       </HeroCard>
 
       <Grid columns={4}>
-        <Metric
-          label="Income"
-          value={Money.formatINR(s.income)}
-          trend={months.map((m) => m.income)}
-        />
+        <Metric label="Income" value={Money.formatINR(s.income)} trend={months.map((m) => m.income)} />
         <Metric
           label="Spent so far"
           value={Money.formatINR(s.expenses)}
-          footnote={
-            hasBudget && b
-              ? `of ${Money.formatINR(b.totalPlanned)} planned`
-              : undefined
-          }
+          footnote={hasBudget && b ? `of ${Money.formatINR(b.totalPlanned)} planned` : undefined}
           trend={months.map((m) => m.expenses)}
         />
         <Metric
-          label="Set aside"
+          label="Saved"
           value={Money.formatINR(s.saved)}
-          footnote={
-            s.savingsRate === null
-              ? "No income yet"
-              : `${Math.round(s.savingsRate * 100)}% of income`
-          }
+          // Saved = moved into savings accounts; left over = income not spent.
+          footnote={[
+            s.savingsRate === null ? null : `${Math.round(s.savingsRate * 100)}% of income`,
+            `${compact(s.leftOver)} left over`,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
         />
         <Metric
           label="Workouts this week"
-          value={w && w.planned > 0 ? `${w.done} / ${w.planned}` : "—"}
+          value={w && w.planned > 0 ? `${w.done} / ${w.planned}` : '—'}
           footnote={w && w.missed > 0 ? `${w.missed} missed` : undefined}
         />
       </Grid>
@@ -327,12 +259,7 @@ export default function HomeScreen() {
           <SectionHead
             title="Where it went"
             trailing={
-              <Button
-                label="Open finance →"
-                variant="ghost"
-                size="small"
-                onPress={() => router.push("/finance")}
-              />
+              <Button label="Open finance →" variant="ghost" size="small" onPress={() => router.push('/finance')} />
             }
           />
           {spend.length > 0 ? (
@@ -354,39 +281,25 @@ export default function HomeScreen() {
           <SectionHead
             title="Training"
             trailing={
-              <Button
-                label="Open fitness →"
-                variant="ghost"
-                size="small"
-                onPress={() => router.push("/fitness")}
-              />
+              <Button label="Open fitness →" variant="ghost" size="small" onPress={() => router.push('/fitness')} />
             }
           />
-          {w && w.days.some((d) => d.status !== "unplanned") ? (
+          {w && w.days.some((d) => d.status !== 'unplanned') ? (
             <>
               <WeekStrip days={w.days} today={today} />
               {nextUp?.day ? (
                 <View style={styles.next}>
-                  <Text
-                    variant="caption"
-                    color="textSecondary"
-                    style={styles.nextLabel}
-                  >
+                  <Text variant="caption" color="textSecondary" style={styles.nextLabel}>
                     NEXT UP
                   </Text>
                   <Text variant="secondary" style={styles.strong}>
-                    {nextUp.day.label} ·{" "}
-                    {WEEKDAY_NAMES[Consistency.isoWeekdayOf(nextUp.date) - 1]}
+                    {nextUp.day.label} · {WEEKDAY_NAMES[Consistency.isoWeekdayOf(nextUp.date) - 1]}
                   </Text>
                 </View>
               ) : null}
               {lastLine ? (
                 <View style={styles.next}>
-                  <Text
-                    variant="caption"
-                    color="textSecondary"
-                    style={styles.nextLabel}
-                  >
+                  <Text variant="caption" color="textSecondary" style={styles.nextLabel}>
                     LAST SESSION
                   </Text>
                   <Text variant="secondary" style={styles.strong}>
@@ -403,7 +316,7 @@ export default function HomeScreen() {
               <Button
                 label="Set up your week"
                 size="small"
-                onPress={() => router.push("/fitness")}
+                onPress={() => router.push('/fitness')}
                 style={styles.left}
               />
             </View>
@@ -417,33 +330,37 @@ export default function HomeScreen() {
             title="Budget vs spent"
             trailing={
               <Button
-                label={hasBudget ? "Budget →" : "Set a budget →"}
+                label={hasBudget ? 'Budget →' : 'Set a budget →'}
                 variant="ghost"
                 size="small"
-                onPress={() => router.push("/budget")}
+                onPress={() => router.push('/budget')}
               />
             }
           />
-          {hasBudget && b ? (
+          {(hasBudget && b) || savingsTarget !== null ? (
             <>
               <RankedBars
-                rows={b.allocations.map((a) => ({
-                  label: a.categoryName,
-                  value: a.actual,
-                  display: `${compact(a.actual)} / ${compact(a.planned)}`,
-                  target: a.planned,
-                }))}
-                max={6}
-                accessibilityLabel={`Budget against spending by category: ${Money.formatINR(b.totalActual)} spent of ${Money.formatINR(b.totalPlanned)} planned.`}
+                rows={[
+                  ...(savingsTarget !== null
+                    ? [{ label: 'Savings', value: s.saved, display: `${compact(s.saved)} / ${compact(savingsTarget)}`, target: savingsTarget, goal: true }]
+                    : []),
+                  ...(b?.allocations ?? []).map((a) => ({
+                    label: a.categoryName,
+                    value: a.actual,
+                    display: `${compact(a.actual)} / ${compact(a.planned)}`,
+                    target: a.planned,
+                  })),
+                ]}
+                max={7}
+                accessibilityLabel={`Budget against spending by category${b ? `: ${Money.formatINR(b.totalActual)} spent of ${Money.formatINR(b.totalPlanned)} planned` : ''}.`}
               />
               <Text variant="caption" color="textSecondary">
-                Bar = spent · tick = budget · ▲ = over
+                Bar = so far · tick = plan · ▲ = over · ✓ = goal met
               </Text>
             </>
           ) : (
             <Text variant="secondary" color="textSecondary">
-              Give each category a monthly limit and see spending against it
-              here.
+              Give each category a monthly limit and see spending against it here.
             </Text>
           )}
         </Card>
@@ -456,12 +373,7 @@ export default function HomeScreen() {
                 Savings this month
               </Text>
               {savingsTarget === null ? (
-                <Button
-                  label="Set a goal →"
-                  variant="ghost"
-                  size="small"
-                  onPress={() => router.push("/budget")}
-                />
+                <Button label="Set a goal →" variant="ghost" size="small" onPress={() => router.push('/budget')} />
               ) : null}
             </View>
             {savings && savingsTarget !== null ? (
@@ -472,9 +384,11 @@ export default function HomeScreen() {
                   detail={`${Math.round(savings.ratio * 100)}%`}
                 />
                 <Text variant="caption" color="textSecondary">
-                  {savings.reached
-                    ? "✓ Goal reached"
-                    : `${Money.formatINR(savings.remaining)} to go`}
+                  {!hasSavingsAccount
+                    ? 'Mark your savings accounts in Settings → Accounts to count what you move there.'
+                    : savings.reached
+                      ? '✓ Goal reached'
+                      : `${Money.formatINR(savings.remaining)} to go`}
                 </Text>
               </>
             ) : (
@@ -490,12 +404,7 @@ export default function HomeScreen() {
                 Emergency fund
               </Text>
               {!ef || ef.target === null ? (
-                <Button
-                  label="Set up →"
-                  variant="ghost"
-                  size="small"
-                  onPress={() => router.push("/accounts")}
-                />
+                <Button label="Set up →" variant="ghost" size="small" onPress={() => router.push('/accounts')} />
               ) : null}
             </View>
             {ef && efGoal && ef.target !== null ? (
@@ -507,22 +416,18 @@ export default function HomeScreen() {
                 />
                 <Text variant="caption" color="textSecondary">
                   {[
-                    covered !== null
-                      ? `Covers ${covered} months of spending`
-                      : null,
-                    efGoal.reached
-                      ? "✓ Target reached"
-                      : `${Money.formatINR(efGoal.remaining)} to go`,
+                    covered !== null ? `Covers ${covered} months of spending` : null,
+                    efGoal.reached ? '✓ Target reached' : `${Money.formatINR(efGoal.remaining)} to go`,
                   ]
                     .filter(Boolean)
-                    .join(" · ")}
+                    .join(' · ')}
                 </Text>
               </>
             ) : (
               <Text variant="caption" color="textSecondary">
                 {ef
                   ? `${Money.formatINR(ef.balance)} in ${ef.name}. Set a target to track it.`
-                  : "Pick the account that holds it and a target."}
+                  : 'Pick the account that holds it and a target.'}
               </Text>
             )}
           </View>
@@ -553,12 +458,7 @@ export default function HomeScreen() {
           <SectionHead
             title="Recent"
             trailing={
-              <Button
-                label="See all →"
-                variant="ghost"
-                size="small"
-                onPress={() => router.push("/transactions")}
-              />
+              <Button label="See all →" variant="ghost" size="small" onPress={() => router.push('/transactions')} />
             }
           />
           {(recent.data ?? []).length === 0 ? (
@@ -587,16 +487,16 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   panel: { gap: space[3] },
   list: { gap: 0 },
-  ringWrap: { alignItems: "center", gap: space[1] },
+  ringWrap: { alignItems: 'center', gap: space[1] },
   next: { gap: 2, paddingTop: space[2] },
   nextLabel: { fontFamily: fontFamily.semibold, letterSpacing: 0.8 },
   strong: { fontFamily: fontFamily.semibold },
-  left: { alignSelf: "flex-start", marginTop: space[2] },
+  left: { alignSelf: 'flex-start', marginTop: space[2] },
   goal: { gap: space[2] },
   goalHead: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
     minHeight: 32,
   },
 });

@@ -11,6 +11,8 @@ export interface RankedRow {
   display: string;
   /** Optional target, drawn as a tick on the track (e.g. the budgeted amount). */
   target?: number;
+  /** A goal to reach (savings) rather than a limit: reaching it is ✓, not ▲. */
+  goal?: boolean;
 }
 
 /**
@@ -30,13 +32,15 @@ export function RankedBars({
 }) {
   const colors = useColors();
   const { isMobile } = useLayout();
-  const sorted = [...rows].sort((a, b) => b.value - a.value).slice(0, limit);
+  // Goals lead; limits follow, largest first.
+  const sorted = [...rows].sort((a, b) => Number(!!b.goal) - Number(!!a.goal) || b.value - a.value).slice(0, limit);
   const top = Math.max(...sorted.map((r) => Math.max(r.value, r.target ?? 0)), 1);
 
   return (
     <View accessible accessibilityLabel={accessibilityLabel} style={styles.list}>
       {sorted.map((r) => {
-        const over = r.target !== undefined && r.value > r.target;
+        const over = !r.goal && r.target !== undefined && r.value > r.target;
+        const reached = r.goal && r.target !== undefined && r.value >= r.target;
         return (
           <View key={r.label} style={[styles.row, isMobile ? styles.rowStacked : null]}>
             <Text variant="secondary" numberOfLines={1} style={[styles.label, isMobile ? null : styles.labelFixed]}>
@@ -47,21 +51,18 @@ export function RankedBars({
                 <View
                   style={[
                     styles.fill,
-                    { width: `${(r.value / top) * 100}%`, backgroundColor: colors.brandPrimary },
+                    { width: `${(Math.max(0, r.value) / top) * 100}%`, backgroundColor: colors.brandPrimary },
                   ]}
                 />
                 {r.target !== undefined ? (
                   <View
-                    style={[
-                      styles.tick,
-                      { left: `${(r.target / top) * 100}%`, backgroundColor: colors.textPrimary },
-                    ]}
+                    style={[styles.tick, { left: `${(r.target / top) * 100}%`, backgroundColor: colors.textPrimary }]}
                   />
                 ) : null}
               </View>
               <Text variant="secondary" tabular style={styles.value}>
                 {r.display}
-                {over ? ' ▲' : ''}
+                {over ? ' ▲' : reached ? ' ✓' : ''}
               </Text>
             </View>
           </View>

@@ -10,10 +10,12 @@ export interface MonthSummary {
   expenses: Money.Paise;
   realizedGains: Money.Paise;
   transactionCount: number;
-  /** Income minus spending. Negative when you spent more than you earned. */
+  /** Net money moved into the accounts marked as savings. Never spending. */
   saved: Money.Paise;
-  /** 0–1, or null when there was no income to measure against. */
+  /** Saved over income, or null when there was no income to measure against. */
   savingsRate: number | null;
+  /** Income minus spending: what was not spent, wherever it sits. */
+  leftOver: Money.Paise;
 }
 
 const EMPTY: MonthSummary = {
@@ -23,6 +25,7 @@ const EMPTY: MonthSummary = {
   transactionCount: 0,
   saved: 0 as Money.Paise,
   savingsRate: null,
+  leftOver: 0 as Money.Paise,
 };
 
 /** This month's income and spending, aggregated in the database. */
@@ -35,7 +38,7 @@ export function useMonthSummary(month: string) {
     queryFn: async (): Promise<MonthSummary> => {
       const { data, error } = await supabase
         .from('month_summary')
-        .select('income, expenses, realized_gains, transaction_count')
+        .select('income, expenses, realized_gains, transaction_count, to_savings')
         .eq('period_month', month)
         .maybeSingle();
 
@@ -44,7 +47,7 @@ export function useMonthSummary(month: string) {
 
       const income = Money.fromDatabase(data.income as string | number);
       const expenses = Money.fromDatabase(data.expenses as string | number);
-      const saved = Money.subtract(income, expenses);
+      const saved = Money.fromDatabase(data.to_savings as string | number);
 
       return {
         income,
@@ -52,10 +55,11 @@ export function useMonthSummary(month: string) {
         realizedGains: Money.fromDatabase(data.realized_gains as string | number),
         transactionCount: (data.transaction_count as number) ?? 0,
         saved,
+        leftOver: Money.subtract(income, expenses),
         // Null rather than zero when there is no income: a savings rate of 0%
         // claims you saved nothing, which is a different statement from
         // having nothing to measure.
-        savingsRate: Money.isZero(income) ? null : saved / income,
+        savingsRate: Money.isPositive(income) ? saved / income : null,
       };
     },
   });
