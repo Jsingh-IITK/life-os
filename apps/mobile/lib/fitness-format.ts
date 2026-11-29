@@ -99,3 +99,13 @@ export function nextTarget(prescription: PrescriptionLike, history: readonly Rec
     }
   }
 }
+
+/**
+ * An estimate, shown to the nearest 0.1kg. Displaying 13.667kg would claim
+ * a precision an Epley estimate does not have. Display only: the engine's
+ * value stays exact. Integer arithmetic on grams, so no float drift.
+ */
+export function formatEstimate(estimate: number): string {
+  const rounded = Math.round(estimate / 100) * 100;
+  return Measures.formatWeight(Measures.grams(rounded));
+}

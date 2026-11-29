@@ -15,7 +15,7 @@ import {
   Text,
 } from '@/components/ui';
 import { space } from '@/design/tokens';
-import { nextTarget } from '@/lib/fitness-format';
+import { dayLabel, formatEstimate, nextTarget } from '@/lib/fitness-format';
 import {
   useCompleteSession,
   useDeleteSet,
@@ -64,7 +64,7 @@ function lastTime(history: readonly Records.LoggedSet[]): string | null {
   const sets = working.filter((s) => s.sessionId === last.sessionId);
   const byLoad = new Map<string, number[]>();
   for (const s of sets) byLoad.set(load(s), [...(byLoad.get(load(s)) ?? []), s.reps]);
-  return [...byLoad.entries()].map(([l, reps]) => `${l} × ${reps.join(', ')}`).join(' · ') + ` (${last.performedOn})`;
+  return [...byLoad.entries()].map(([l, reps]) => `${l} × ${reps.join(', ')}`).join(' · ') + ` (${dayLabel(last.performedOn)})`;
 }
 
 function recordText(r: Records.NewRecord): string {
@@ -72,7 +72,7 @@ function recordText(r: Records.NewRecord): string {
     case 'heaviest':
       return `New heaviest: ${Measures.formatWeight(r.current.load)} (was ${Measures.formatWeight(r.previous)})`;
     case 'estimated_one_rep_max':
-      return `New estimated 1RM: ${Measures.formatWeight(r.current.estimate)} (Epley, an estimate)`;
+      return `New estimated 1RM: ${formatEstimate(r.current.estimate)} (Epley, an estimate)`;
     case 'session_volume':
       return `Most volume in a session: ${Measures.formatVolume(r.current.volume)}`;
     case 'reps_at_load':
@@ -113,7 +113,7 @@ export default function WorkoutScreen() {
 
   return (
     <Screen
-      eyebrow={s.performedOn}
+      eyebrow={dayLabel(s.performedOn).toUpperCase()}
       title={s.name}
       subtitle={`${working.length} of ${prescribed} working sets · ${Measures.formatVolume(volume)} volume`}>
       {history.isError ? (

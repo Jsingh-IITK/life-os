@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { Badge, Card, ErrorState, LoadingState, Screen, SectionHead, Text } from '@/components/ui';
 import { fontFamily, space } from '@/design/tokens';
-import { dayLabel, nextTarget, setsLine, volumeOf } from '@/lib/fitness-format';
+import { dayLabel, formatEstimate, nextTarget, setsLine, volumeOf } from '@/lib/fitness-format';
 import { useExercise, useExerciseHistory } from '@/lib/queries/fitness';
 
 /**
@@ -60,14 +60,27 @@ export default function ExerciseProgressScreen() {
   const rows = sessions
     .map((s, i) => {
       const prev = sessions[i - 1];
-      const change =
-        s.top && prev?.top
-          ? s.top.load > prev.top.load
-            ? { label: `▲ +${Measures.formatWeight(Measures.grams(s.top.load - prev.top.load))}`, tone: 'success' as const }
-            : s.top.load < prev.top.load
-              ? { label: `▼ −${Measures.formatWeight(Measures.grams(prev.top.load - s.top.load))}`, tone: 'warning' as const }
-              : { label: '= same weight', tone: 'neutral' as const }
-          : null;
+      // Reps done at the session's top load: same weight with more reps is
+      // progress too, and must not read as standing still.
+      const repsAt = (x: typeof s) =>
+        x.top ? x.working.filter((w) => Records.effectiveLoad(w) === x.top!.load).reduce((n, w) => n + w.reps, 0) : 0;
+      let change: { label: string; tone: 'success' | 'warning' | 'neutral' } | null = null;
+      if (s.top && prev?.top) {
+        if (s.top.load > prev.top.load) {
+          change = { label: `▲ +${Measures.formatWeight(Measures.grams(s.top.load - prev.top.load))}`, tone: 'success' };
+        } else if (s.top.load < prev.top.load) {
+          change = { label: `▼ −${Measures.formatWeight(Measures.grams(prev.top.load - s.top.load))}`, tone: 'warning' };
+        } else {
+          const diff = repsAt(s) - repsAt(prev);
+          const at = Measures.formatWeight(s.top.load);
+          change =
+            diff > 0
+              ? { label: `▲ ${at} · +${diff} rep${diff === 1 ? '' : 's'}`, tone: 'success' }
+              : diff < 0
+                ? { label: `▼ ${at} · ${diff} rep${diff === -1 ? '' : 's'}`, tone: 'warning' }
+                : { label: `= ${at} · same reps`, tone: 'neutral' };
+        }
+      }
       return { ...s, change };
     })
     .reverse();
@@ -90,14 +103,26 @@ export default function ExerciseProgressScreen() {
         {records.heaviest ? (
           <View style={styles.records}>
             <Record
-              label="Heaviest"
-              value={`${Measures.formatWeight(records.heaviest.load)} × ${records.heaviest.reps}`}
+              label="Heaviest weight"
+              value={Measures.formatWeight(records.heaviest.load)}
               date={records.heaviest.performedOn}
+              note="first lifted"
             />
+            {(() => {
+              // Most reps ever at the heaviest weight: the record that moves while the weight holds.
+              const best = records.repsAtLoad.get(records.heaviest.load);
+              return best ? (
+                <Record
+                  label="Best at that weight"
+                  value={`${Measures.formatWeight(best.load)} × ${best.reps}`}
+                  date={best.performedOn}
+                />
+              ) : null;
+            })()}
             {records.bestEstimatedOneRepMax ? (
               <Record
                 label="Estimated 1RM (Epley)"
-                value={Measures.formatWeight(records.bestEstimatedOneRepMax.estimate)}
+                value={formatEstimate(records.bestEstimatedOneRepMax.estimate)}
                 date={records.bestEstimatedOneRepMax.performedOn}
               />
             ) : null}
@@ -145,7 +170,7 @@ export default function ExerciseProgressScreen() {
   );
 }
 
-function Record({ label, value, date }: { label: string; value: string; date: string }) {
+function Record({ label, value, date, note }: { label: string; value: string; date: string; note?: string }) {
   return (
     <View style={styles.record}>
       <Text variant="caption" color="textSecondary">
@@ -155,6 +180,7 @@ function Record({ label, value, date }: { label: string; value: string; date: st
         {value}
       </Text>
       <Text variant="caption" color="textSecondary">
+        {note ? `${note} ` : ''}
         {dayLabel(date)}
       </Text>
     </View>
