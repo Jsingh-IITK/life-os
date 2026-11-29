@@ -270,3 +270,14 @@ export function split(total: Paise, parts: number): Paise[] {
   }
   return allocate(total, new Array<number>(parts).fill(1));
 }
+
+/**
+ * Whole-number percentages of each part in the total, summing to exactly 100
+ * (largest remainder, via {@link allocate}). For "Food 42%" labels on a pie:
+ * rounding each share on its own can show 99% or 101%.
+ */
+export function percentShares(parts: readonly Paise[]): number[] {
+  if (parts.some((p) => p < 0)) throw new MoneyError('percentShares(): parts must be non-negative');
+  if (parts.every((p) => p === 0)) return parts.map(() => 0);
+  return allocate(paise(100), parts).map(Number);
+}

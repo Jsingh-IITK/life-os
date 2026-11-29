@@ -529,7 +529,7 @@ try {
 
     await page.goto(`${BASE}/finance`, { waitUntil: 'networkidle' });
     await page.waitForTimeout(4000);
-    record('finance shows spending by category as bars', (await page.getByLabel(/^Spending this month by category/).count()) === 1);
+    record('finance shows spending by category as a donut', (await page.getByLabel(/^Spending this month by category/).count()) === 1);
     record('finance shows monthly spend as a chart', (await page.getByLabel(/^Spending per month/).count()) === 1);
 
     await page.goto(BASE, { waitUntil: 'networkidle' });

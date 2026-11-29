@@ -2,7 +2,7 @@ import { Money } from '@life-os/finance-core';
 import { useRouter } from 'expo-router';
 import { StyleSheet } from 'react-native';
 
-import { ColumnChart, RankedBars } from '@/components/charts';
+import { ColumnChart, DonutChart } from '@/components/charts';
 import {
   Button,
   Card,
@@ -146,19 +146,18 @@ export default function FinanceScreen() {
               No spending recorded this month.
             </Text>
           ) : (
-            <RankedBars
-              rows={spend.map((c) => ({
-                label: c.name,
-                value: c.amount,
-                display: inr(c.amount),
-                target: plannedById.get(c.categoryId),
-              }))}
+            <DonutChart
+              slices={spend.map((c) => ({ label: c.name, value: c.amount, target: plannedById.get(c.categoryId) }))}
+              centreLabel="spent this month"
               accessibilityLabel={`Spending this month by category. Largest: ${spend[0]!.name}, ${inr(spend[0]!.amount)}.`}
             />
           )}
-          {hasBudget && spend.length > 0 ? (
+          {spend.some((c) => {
+            const planned = plannedById.get(c.categoryId);
+            return planned !== undefined && Money.compare(c.amount, planned) > 0;
+          }) ? (
             <Text variant="caption" color="textSecondary">
-              Tick = planned. ▲ = over plan.
+              ▲ = over its plan.
             </Text>
           ) : null}
         </Card>

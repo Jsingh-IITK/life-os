@@ -2,7 +2,7 @@ import { Money } from '@life-os/finance-core';
 import { useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
-import { ColumnChart } from '@/components/charts';
+import { ColumnChart, DonutChart } from '@/components/charts';
 import { WeekStrip } from '@/components/fitness/WeekStrip';
 import {
   Button,
@@ -23,19 +23,27 @@ import { fontFamily, space } from '@/design/tokens';
 import { amountTone, signedAmount, transactionMeta, transactionTitle } from '@/lib/format';
 import { useHasChartOfAccounts } from '@/lib/queries/accounts';
 import { monthKey, useBudget } from '@/lib/queries/budgets';
-import { localDateISO, useFitnessWeek, useTrainingPlan, WEEKDAY_NAMES } from '@/lib/queries/fitness';
+import { ACTIVITY_LABELS, dayLabel } from '@/lib/fitness-format';
+import {
+  localDateISO,
+  useFitnessWeek,
+  useStartSession,
+  useTrainingPlan,
+  useWorkoutDiary,
+  WEEKDAY_NAMES,
+} from '@/lib/queries/fitness';
 import { greetingFor, useProfile } from '@/lib/queries/profile';
-import { useMonthSummaries, useMonthSummary } from '@/lib/queries/summary';
+import { useCategorySpend, useMonthSummaries, useMonthSummary } from '@/lib/queries/summary';
 import { useTransactions } from '@/lib/queries/transactions';
-import { Consistency } from '@life-os/fitness-core';
+import { Consistency, Records } from '@life-os/fitness-core';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const compact = (paise: number) => Money.formatCompactINR(Money.paise(Math.round(paise)));
 
 /**
  * Home: both modules at a glance (docs/design/DIRECTION_B.md, Step 3).
- * A greeting with one sentence of real figures, four tiles, money and
- * training side by side as pictures, and the latest entries.
+ * A greeting and today's one thing to do, four tiles, where the money went
+ * and how the week is going as pictures, then the latest entries.
  */
 export default function HomeScreen() {
   const router = useRouter();
@@ -48,7 +56,10 @@ export default function HomeScreen() {
   const budget = useBudget(month);
   const week = useFitnessWeek(today);
   const plan = useTrainingPlan();
-  const recent = useTransactions(4);
+  const recent = useTransactions(5);
+  const categories = useCategorySpend(month);
+  const diary = useWorkoutDiary(6);
+  const start = useStartSession();
 
   // Never any part of the email address: a display name, or no name at all.
   const title = greetingFor(profile.data?.displayName);
@@ -89,32 +100,88 @@ export default function HomeScreen() {
   const months = trend.data ?? [];
   const w = week.data?.summary;
 
+  const labels = week.data?.labels ?? {};
+  const todayIndex = w?.days.findIndex((d) => d.date === today) ?? -1;
+  const todayDay = todayIndex >= 0 ? w!.days[todayIndex] : undefined;
+  const todayLabel = labels[todayIndex + 1];
+  const todaySessionId = week.data?.todaySessionId ?? null;
+  const spend = categories.data ?? [];
+
   // The next planned training day, rest left out.
   const nextUp = Array.from({ length: 7 }, (_, i) => Consistency.addDays(today, i + 1))
     .map((date) => ({ date, day: plan.data?.days.find((d) => d.weekday === Consistency.isoWeekdayOf(date)) }))
     .find((x) => x.day && x.day.kind !== 'recovery');
 
-  // One sentence, only from figures that exist.
+  // The most recent finished session of either kind.
+  const last = (diary.data ?? []).find((e) => e.kind === 'conditioning' || e.status === 'completed');
+  const lastLine = !last
+    ? null
+    : last.kind === 'workout'
+      ? `${last.name} · ${dayLabel(last.date)} · ${last.exercises.flatMap((e) => e.sets).filter(Records.isWorkingSet).length} sets`
+      : `${ACTIVITY_LABELS[last.activity] ?? 'Session'} · ${dayLabel(last.date)} · ${Math.round(last.durationSeconds / 60)} min`;
+
+  // Today, in a few warm words: what the plan says and how it went.
+  const heroTitle = (() => {
+    switch (todayDay?.status) {
+      case 'done':
+        return 'Done for today. Nice work.';
+      case 'in_progress':
+        return `${todayLabel ?? 'Workout'} in progress.`;
+      case 'skipped':
+        return 'Taking today off. Back at it tomorrow.';
+      case 'rest':
+        return 'Rest day. Recover well.';
+      case 'upcoming':
+      case 'partial':
+      case 'optional':
+        return todayLabel ? `${todayLabel} day today.` : 'Training today.';
+      default:
+        return s.transactionCount === 0 ? 'Welcome. A fresh start.' : 'Good to see you.';
+    }
+  })();
+
+  // One line, only from figures that exist.
   const line = [
-    hasBudget && b ? `${Money.formatINR(b.totalRemaining)} left of your ${Money.formatINR(b.totalPlanned)} plan` : null,
+    hasBudget && b
+      ? b.totalOverspend > 0
+        ? `${Money.formatINR(b.totalOverspend)} over this month's plan`
+        : `${Money.formatINR(b.totalRemaining)} left to spend this month`
+      : null,
     w && w.planned > 0 ? (w.remaining > 0 ? `${w.remaining} session${w.remaining === 1 ? '' : 's'} to go this week` : 'every session this week done') : null,
   ]
     .filter(Boolean)
     .join(' · ');
 
+  // Today's one training action, then the money one.
+  const todayAction = (() => {
+    if (!todayDay || todayDay.status === 'skipped') return null;
+    if (todayDay.kind === 'gym' && todayDay.templateId) {
+      if (todayDay.status === 'done') return null;
+      const label = todaySessionId ? 'Continue workout →' : `Start ${todayLabel ?? 'workout'} →`;
+      return (
+        <Button
+          pill
+          label={label}
+          loading={start.isPending}
+          onPress={() =>
+            todaySessionId
+              ? router.push(`/workout/${todaySessionId}`)
+              : start.mutate({ templateId: todayDay.templateId!, date: today }, { onSuccess: (id) => router.push(`/workout/${id}`) })
+          }
+        />
+      );
+    }
+    if ((todayDay.kind === 'striking' || todayDay.kind === 'optional') && todayDay.status !== 'done') {
+      return <Button pill label="Log today's session →" onPress={() => router.push('/fitness')} />;
+    }
+    return null;
+  })();
+
   return (
     <Screen eyebrow={eyebrow} title={title} action={quickAdd}>
       <HeroCard
-        eyebrow="This month"
-        title={
-          s.transactionCount === 0
-            ? 'A fresh start.'
-            : hasBudget && b && b.totalOverspend > 0
-              ? 'Over your plan this month.'
-              : hasBudget && b && b.utilisation >= 0.9
-                ? 'Close to your plan.'
-                : 'A little progress adds up.'
-        }
+        eyebrow="Today"
+        title={heroTitle}
         body={line || undefined}
         aside={
           hasBudget && b ? (
@@ -131,8 +198,10 @@ export default function HomeScreen() {
               </Text>
             </View>
           ) : undefined
-        }
-      />
+        }>
+        {todayAction}
+        <Button pill variant="secondary" label="Add expense" onPress={() => router.push('/transaction/new')} />
+      </HeroCard>
 
       <Grid columns={4}>
         <Metric label="Income" value={Money.formatINR(s.income)} trend={months.map((m) => m.income)} />
@@ -157,19 +226,20 @@ export default function HomeScreen() {
       <Grid columns={2}>
         <Card style={styles.panel}>
           <SectionHead
-            title="Money"
+            title="Where it went"
             trailing={<Button label="Open finance →" variant="ghost" size="small" onPress={() => router.push('/finance')} />}
           />
-          {months.some((m) => !Money.isZero(m.expenses)) ? (
-            <ColumnChart
-              columns={months.map((m) => ({ label: MONTHS[Number(m.month.slice(5, 7)) - 1]!, value: m.expenses }))}
-              format={compact}
-              height={160}
-              accessibilityLabel={`Spending per month; this month ${Money.formatINR(s.expenses)}.`}
+          {spend.length > 0 ? (
+            <DonutChart
+              slices={spend.map((c) => ({ label: c.name, value: c.amount }))}
+              max={5}
+              size={148}
+              centreLabel="this month"
+              accessibilityLabel={`Spending this month by category. Largest: ${spend[0]!.name}, ${Money.formatINR(spend[0]!.amount)}.`}
             />
           ) : (
             <Text variant="secondary" color="textSecondary">
-              Spending by month appears as you record it.
+              Record a purchase and you will see where your money goes.
             </Text>
           )}
         </Card>
@@ -192,6 +262,16 @@ export default function HomeScreen() {
                   </Text>
                 </View>
               ) : null}
+              {lastLine ? (
+                <View style={styles.next}>
+                  <Text variant="caption" color="textSecondary" style={styles.nextLabel}>
+                    LAST SESSION
+                  </Text>
+                  <Text variant="secondary" style={styles.strong}>
+                    {lastLine}
+                  </Text>
+                </View>
+              ) : null}
             </>
           ) : (
             <View style={styles.next}>
@@ -204,29 +284,47 @@ export default function HomeScreen() {
         </Card>
       </Grid>
 
-      <Card style={styles.list}>
-        <SectionHead
-          title="Recent"
-          trailing={<Button label="See all →" variant="ghost" size="small" onPress={() => router.push('/transactions')} />}
-        />
-        {(recent.data ?? []).length === 0 ? (
-          <Text variant="secondary" color="textSecondary">
-            Nothing recorded yet.
-          </Text>
-        ) : (
-          (recent.data ?? []).map((t, i, list) => (
-            <ListRow
-              key={t.id}
-              onPress={() => router.push(`/transaction/${t.id}`)}
-              title={transactionTitle(t)}
-              meta={transactionMeta(t)}
-              amount={signedAmount(t)}
-              amountTone={amountTone(t)}
-              last={i === list.length - 1}
+      <Grid columns={2}>
+        <Card style={styles.panel}>
+          <SectionHead title="Monthly spend" />
+          {months.some((m) => !Money.isZero(m.expenses)) ? (
+            <ColumnChart
+              columns={months.map((m) => ({ label: MONTHS[Number(m.month.slice(5, 7)) - 1]!, value: m.expenses }))}
+              format={compact}
+              height={160}
+              accessibilityLabel={`Spending per month; this month ${Money.formatINR(s.expenses)}.`}
             />
-          ))
-        )}
-      </Card>
+          ) : (
+            <Text variant="secondary" color="textSecondary">
+              Spending by month appears as you record it.
+            </Text>
+          )}
+        </Card>
+
+        <Card style={styles.list}>
+          <SectionHead
+            title="Recent"
+            trailing={<Button label="See all →" variant="ghost" size="small" onPress={() => router.push('/transactions')} />}
+          />
+          {(recent.data ?? []).length === 0 ? (
+            <Text variant="secondary" color="textSecondary">
+              Nothing recorded yet.
+            </Text>
+          ) : (
+            (recent.data ?? []).map((t, i, list) => (
+              <ListRow
+                key={t.id}
+                onPress={() => router.push(`/transaction/${t.id}`)}
+                title={transactionTitle(t)}
+                meta={transactionMeta(t)}
+                amount={signedAmount(t)}
+                amountTone={amountTone(t)}
+                last={i === list.length - 1}
+              />
+            ))
+          )}
+        </Card>
+      </Grid>
     </Screen>
   );
 }

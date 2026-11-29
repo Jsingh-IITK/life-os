@@ -15,6 +15,7 @@ import {
   multiplyByInt,
   negate,
   paise,
+  percentShares,
   scale,
   split,
   subtract,
@@ -291,5 +292,21 @@ describe('date handling is not part of money, but the trap is adjacent', () => {
       return shifted.toISOString().slice(0, 10);
     };
     expect(localDate(istEarlyMorning, 330)).toBe('2026-11-21');
+  });
+});
+
+describe('percentShares()', () => {
+  it('sums to exactly 100 where rounding each share would not', () => {
+    // 33.3 each: rounded alone they show 99%.
+    const s = percentShares([paise(100), paise(100), paise(100)]);
+    expect(s.reduce((a, b) => a + b, 0)).toBe(100);
+    expect(s).toEqual([34, 33, 33]);
+  });
+  it('is proportional', () => {
+    expect(percentShares([paise(75_000), paise(25_000)])).toEqual([75, 25]);
+  });
+  it('gives all zeros for nothing spent, and rejects negatives', () => {
+    expect(percentShares([ZERO, ZERO])).toEqual([0, 0]);
+    expect(() => percentShares([paise(-1), paise(5)])).toThrow(MoneyError);
   });
 });
