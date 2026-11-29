@@ -19,6 +19,9 @@ export const queryKeys = {
   recentSessions: (userId: string) => ['recent-sessions', userId] as const,
   workoutSession: (userId: string, sessionId: string) =>
     ['workout-session', userId, sessionId] as const,
+  /** The week view: plan versions, sessions, conditioning. */
+  fitnessWeek: (userId: string) => ['fitness-week', userId] as const,
+  exerciseHistory: (userId: string) => ['exercise-history', userId] as const,
 } as const;
 
 /**

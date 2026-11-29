@@ -25,7 +25,7 @@ lifecycle. Last updated 2026-11-21.
 | Fitness schema, analytics views, seeded programme | ✅ database only |
 | Workout session start/complete (`0015`), plan versions and skips (`0016`) | ✅ database, local and hosted |
 | PRs, progression, consistency (missed is derived) | ✅ `fitness-core`, not yet wired to UI |
-| Fitness UI | ⏳ paused, core features first |
+| Fitness: week view (done/partial/skipped/missed/rest), skip, workout logging with last time, next target and PRs, striking-day logging | ✅ functional; visual design later |
 | Finance wealth — lots, valuations, net worth (Phase 3) | ⏳ not started |
 | Assistant: expenses, income, transfers and card payments from English/Hinglish (Phase 4) | ✅ auto-filled from the user's history and default account; stub engine live, Gemini wired but off until billing |
 

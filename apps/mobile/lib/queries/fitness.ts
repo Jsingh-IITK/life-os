@@ -1,4 +1,4 @@
-import { Measures, type Grams } from '@life-os/fitness-core';
+import { Consistency, Measures, Records, type Grams } from '@life-os/fitness-core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useUserId } from '@/lib/auth/session';
@@ -109,7 +109,9 @@ export function useSeedProgramme() {
       return data as { exercises: number; templates: number; plan_days: number };
     },
     onSuccess: () => {
-      if (userId) void client.invalidateQueries({ queryKey: queryKeys.trainingPlan(userId) });
+      if (!userId) return;
+      void client.invalidateQueries({ queryKey: queryKeys.trainingPlan(userId) });
+      void client.invalidateQueries({ queryKey: queryKeys.fitnessWeek(userId) });
     },
   });
 }
@@ -170,7 +172,9 @@ export function useStartSession() {
       return data as string;
     },
     onSuccess: () => {
-      if (userId) void client.invalidateQueries({ queryKey: queryKeys.recentSessions(userId) });
+      if (!userId) return;
+      void client.invalidateQueries({ queryKey: queryKeys.recentSessions(userId) });
+      void client.invalidateQueries({ queryKey: queryKeys.fitnessWeek(userId) });
     },
   });
 }
@@ -179,6 +183,8 @@ export interface LoggedSet {
   id: string;
   setIndex: number;
   weight: Grams;
+  /** Band or machine assistance; effective load is weight minus this. */
+  assistance: Grams;
   reps: number;
   rir: number | null;
   isWarmup: boolean;
@@ -186,6 +192,8 @@ export interface LoggedSet {
 
 export interface SessionExercise {
   id: string;
+  /** The library exercise, for looking up its history. */
+  exerciseId: string;
   name: string;
   orderIndex: number;
   targetSets: number;
@@ -215,8 +223,8 @@ export function useWorkoutSession(sessionId: string) {
         supabase
           .from('workout_session_exercises')
           .select(
-            'id, name_snapshot, order_index, target_sets, rep_min, rep_max, rest_seconds, ' +
-              'workout_sets(id, set_index, weight_grams, reps, rir, is_warmup)',
+            'id, exercise_id, name_snapshot, order_index, target_sets, rep_min, rep_max, rest_seconds, ' +
+              'workout_sets(id, set_index, weight_grams, assistance_grams, reps, rir, is_warmup)',
           )
           .eq('session_id', sessionId)
           .order('order_index'),
@@ -234,6 +242,7 @@ export function useWorkoutSession(sessionId: string) {
         status: s.status as SessionStatus,
         exercises: ((exercises.data ?? []) as unknown as Record<string, unknown>[]).map((row) => ({
           id: row.id as string,
+          exerciseId: row.exercise_id as string,
           name: row.name_snapshot as string,
           orderIndex: row.order_index as number,
           targetSets: row.target_sets as number,
@@ -245,6 +254,7 @@ export function useWorkoutSession(sessionId: string) {
               id: set.id as string,
               setIndex: set.set_index as number,
               weight: gramsFromDb(set.weight_grams),
+              assistance: gramsFromDb(set.assistance_grams),
               reps: set.reps as number,
               rir: (set.rir as number | null) ?? null,
               isWarmup: set.is_warmup as boolean,
@@ -263,6 +273,8 @@ function useInvalidateSession(sessionId: string) {
     if (!userId) return;
     void client.invalidateQueries({ queryKey: queryKeys.workoutSession(userId, sessionId) });
     void client.invalidateQueries({ queryKey: queryKeys.recentSessions(userId) });
+    void client.invalidateQueries({ queryKey: queryKeys.fitnessWeek(userId) });
+    void client.invalidateQueries({ queryKey: queryKeys.exerciseHistory(userId) });
   };
 }
 
@@ -321,4 +333,249 @@ export function useCompleteSession(sessionId: string) {
     },
     onSuccess: invalidate,
   });
+}
+
+// ---------------------------------------------------------------------------
+// The week: what was planned, and what happened
+// ---------------------------------------------------------------------------
+
+type Rel<T> = T | T[] | null;
+const one = <T,>(rel: Rel<T>): T | null => (Array.isArray(rel) ? (rel[0] ?? null) : rel);
+
+export interface FitnessWeek {
+  summary: Consistency.WeekSummary;
+  /** The plan day for each date of the week, with its label, for display. */
+  labels: Record<number, string>;
+  /** Today's session for its plan day, if one exists. */
+  todaySessionId: string | null;
+  /** Conditioning logged this week, by date. */
+  conditioningDates: string[];
+}
+
+/**
+ * The week containing `anyDay`, classified by fitness-core: done, partial,
+ * skipped, missed, rest or upcoming. Missed is derived, never stored, and
+ * each day is judged against the plan version that applied on that day.
+ */
+export function useFitnessWeek(anyDay: string = localDateISO()) {
+  const userId = useUserId();
+
+  return useQuery({
+    queryKey: [...queryKeys.fitnessWeek(userId ?? 'anonymous'), anyDay],
+    enabled: userId !== null,
+    queryFn: async (): Promise<FitnessWeek> => {
+      const today = localDateISO();
+      const start = Consistency.weekStart(anyDay);
+      const end = Consistency.addDays(start, 7);
+
+      const [plans, sessions, conditioning] = await Promise.all([
+        supabase
+          .from('training_plans')
+          .select('effective_from, effective_to, training_plan_days ( weekday, kind, template_id, label )')
+          .lt('effective_from', end)
+          .or(`effective_to.is.null,effective_to.gt.${start}`),
+        supabase
+          .from('workout_sessions')
+          .select(
+            'id, template_id, kind, scheduled_for, performed_on, status, ' +
+              'workout_session_exercises ( workout_sets ( reps, is_warmup ) )',
+          )
+          // A session counts for the day it was scheduled; it may be done later.
+          .or(`and(scheduled_for.gte.${start},scheduled_for.lt.${end}),and(performed_on.gte.${start},performed_on.lt.${end})`),
+        supabase.from('conditioning_sessions').select('performed_on').gte('performed_on', start).lt('performed_on', end),
+      ]);
+      if (plans.error) throw new Error(plans.error.message);
+      if (sessions.error) throw new Error(sessions.error.message);
+      if (conditioning.error) throw new Error(conditioning.error.message);
+
+      const labels: Record<number, string> = {};
+      const versions: Consistency.PlanVersion[] = (plans.data ?? []).map((p) => {
+        const days = (p.training_plan_days ?? []) as { weekday: number; kind: SessionKind; template_id: string | null; label: string }[];
+        // Labels from the version that covers today, else the latest one.
+        for (const d of days) {
+          if (!(d.weekday in labels) || (p.effective_from <= today && (p.effective_to === null || today < p.effective_to))) {
+            labels[d.weekday] = d.label;
+          }
+        }
+        return {
+          effectiveFrom: p.effective_from as string,
+          effectiveTo: (p.effective_to as string | null) ?? null,
+          days: days.map((d) => ({ weekday: d.weekday, kind: d.kind, templateId: d.template_id })),
+        };
+      });
+
+      type RawSession = {
+        id: string;
+        template_id: string | null;
+        kind: SessionKind;
+        scheduled_for: string | null;
+        performed_on: string;
+        status: SessionStatus;
+        workout_session_exercises: { workout_sets: { reps: number; is_warmup: boolean }[] | null }[] | null;
+      };
+      const raw = (sessions.data ?? []) as unknown as RawSession[];
+      const records: Consistency.SessionRecord[] = raw.map((r) => ({
+        templateId: r.template_id,
+        kind: r.kind,
+        scheduledFor: r.scheduled_for,
+        performedOn: r.performed_on,
+        status: r.status,
+        hasWorkingSets: (r.workout_session_exercises ?? []).some((e) =>
+          (e.workout_sets ?? []).some((set) => !set.is_warmup && set.reps > 0),
+        ),
+      }));
+      const conditioningRecords = (conditioning.data ?? []).map((c) => ({ performedOn: c.performed_on as string }));
+
+      const summary = Consistency.summariseWeek(anyDay, today, versions, records, conditioningRecords);
+      const todayPlan = summary.days.find((d) => d.date === today);
+      const todaySession = todayPlan?.templateId
+        ? raw.find((r) => (r.scheduled_for ?? r.performed_on) === today && r.template_id === todayPlan.templateId)
+        : undefined;
+
+      return {
+        summary,
+        labels,
+        todaySessionId: todaySession?.id ?? null,
+        conditioningDates: conditioningRecords.map((c) => c.performedOn),
+      };
+    },
+  });
+}
+
+function useInvalidateFitness() {
+  const client = useQueryClient();
+  const userId = useUserId();
+  return () => {
+    if (!userId) return;
+    void client.invalidateQueries({ queryKey: queryKeys.fitnessWeek(userId) });
+    void client.invalidateQueries({ queryKey: queryKeys.recentSessions(userId) });
+    void client.invalidateQueries({ queryKey: queryKeys.exerciseHistory(userId) });
+  };
+}
+
+/** Records a deliberate skip against the plan that applied that day. */
+export function useSkipDay() {
+  const invalidate = useInvalidateFitness();
+  return useMutation({
+    mutationFn: async ({ date, reason }: { date: string; reason?: string }) => {
+      const { error } = await supabase.rpc('skip_training_day', { p_date: date, p_reason: reason ?? null });
+      if (error) throw new Error(error.message);
+    },
+    onSuccess: invalidate,
+  });
+}
+
+export function useUnskipDay() {
+  const invalidate = useInvalidateFitness();
+  return useMutation({
+    mutationFn: async (date: string) => {
+      const { error } = await supabase.rpc('unskip_training_day', { p_date: date });
+      if (error) throw new Error(error.message);
+    },
+    onSuccess: invalidate,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Conditioning: boxing, Muay Thai, BJJ, runs
+// ---------------------------------------------------------------------------
+
+export type ConditioningActivity = 'boxing' | 'muay_thai' | 'kickboxing' | 'bjj' | 'wrestling' | 'running' | 'other';
+export type Intensity = 'easy' | 'moderate' | 'hard';
+
+export function useLogConditioning() {
+  const userId = useUserId();
+  const invalidate = useInvalidateFitness();
+  return useMutation({
+    mutationFn: async (input: {
+      date: string;
+      activity: ConditioningActivity;
+      minutes: number;
+      intensity: Intensity;
+    }) => {
+      if (!userId) throw new Error('not signed in');
+      const { error } = await supabase.from('conditioning_sessions').insert({
+        user_id: userId,
+        performed_on: input.date,
+        activity: input.activity,
+        duration_seconds: Measures.fromMinutes(input.minutes),
+        intensity: input.intensity,
+      });
+      if (error) throw new Error(error.message);
+    },
+    onSuccess: invalidate,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Exercise history: personal records and what to aim for next
+// ---------------------------------------------------------------------------
+
+/**
+ * Working sets from completed sessions, per library exercise, in the shape
+ * fitness-core's Records and Progression read. Warm-ups are included and
+ * filtered by the engines, which own that rule.
+ */
+export function useExerciseHistory(exerciseIds: readonly string[], excludeSessionId: string) {
+  const userId = useUserId();
+  const key = [...exerciseIds].sort().join(',');
+
+  return useQuery({
+    queryKey: [...queryKeys.exerciseHistory(userId ?? 'anonymous'), key, excludeSessionId],
+    enabled: userId !== null && exerciseIds.length > 0,
+    queryFn: async (): Promise<Record<string, Records.LoggedSet[]>> => {
+      const { data, error } = await supabase
+        .from('workout_session_exercises')
+        .select(
+          'exercise_id, session_id, workout_sessions!inner ( performed_on, status ), ' +
+            'workout_sets ( set_index, weight_grams, assistance_grams, reps, rir, is_warmup )',
+        )
+        .in('exercise_id', [...exerciseIds])
+        .neq('session_id', excludeSessionId)
+        .eq('workout_sessions.status', 'completed');
+      if (error) throw new Error(error.message);
+
+      type Raw = {
+        exercise_id: string;
+        session_id: string;
+        workout_sessions: Rel<{ performed_on: string }>;
+        workout_sets: { set_index: number; weight_grams: unknown; assistance_grams: unknown; reps: number; rir: number | null; is_warmup: boolean }[] | null;
+      };
+      const byExercise: Record<string, Records.LoggedSet[]> = {};
+      for (const row of (data ?? []) as unknown as Raw[]) {
+        const performedOn = one(row.workout_sessions)?.performed_on;
+        if (!performedOn) continue;
+        const list = (byExercise[row.exercise_id] ??= []);
+        for (const set of row.workout_sets ?? []) {
+          list.push({
+            sessionId: row.session_id,
+            performedOn,
+            setIndex: set.set_index,
+            weight: gramsFromDb(set.weight_grams),
+            assistance: gramsFromDb(set.assistance_grams),
+            reps: Measures.reps(set.reps),
+            rir: set.rir,
+            isWarmup: set.is_warmup,
+          });
+        }
+      }
+      return byExercise;
+    },
+  });
+}
+
+/**
+ * The load step for progression, learned from the user's own history: the
+ * smallest jump they have made between working loads on this exercise. Null
+ * with too little history, in which case no number is suggested: the right
+ * step depends on the equipment and the person, so it is never assumed.
+ */
+export function learnedStep(history: readonly Records.LoggedSet[]): Grams | null {
+  const loads = [...new Set(history.filter(Records.isWorkingSet).map((s) => Records.effectiveLoad(s)))].sort((a, b) => a - b);
+  let step: number | null = null;
+  for (let i = 1; i < loads.length; i++) {
+    const diff = loads[i]! - loads[i - 1]!;
+    if (diff > 0 && (step === null || diff < step)) step = diff;
+  }
+  return step === null ? null : Measures.grams(step);
 }

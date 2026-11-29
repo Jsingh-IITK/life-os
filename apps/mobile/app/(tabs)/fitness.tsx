@@ -1,56 +1,331 @@
-import { StyleSheet } from 'react-native';
+import type { Consistency } from '@life-os/fitness-core';
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 
-import { Card, EmptyState, Grid, HeroCard, Screen, SectionHead, Text } from '@/components/ui';
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  Input,
+  ListRow,
+  LoadingState,
+  Screen,
+  SectionHead,
+  Select,
+  Text,
+} from '@/components/ui';
 import { space } from '@/design/tokens';
+import {
+  type ConditioningActivity,
+  type Intensity,
+  localDateISO,
+  useFitnessWeek,
+  useLogConditioning,
+  useRecentSessions,
+  useSeedProgramme,
+  useSkipDay,
+  useStartSession,
+  useUnskipDay,
+  WEEKDAY_NAMES,
+} from '@/lib/queries/fitness';
 
 /**
- * Placeholder, held deliberately. The Fitness schema, seeded programme and
- * session start/complete RPCs exist (migrations 0013–0015) and the query
- * hooks are in lib/queries/fitness.ts, but the dashboard UI waits for the
- * approved visual direction. Until then this screen shows no figures rather
- * than a fabricated streak or invented history, which the PRD rules out.
- *
- * The on-screen copy below still says there is no schema. It changes with
- * the real dashboard, not before.
+ * Functional first version of the Fitness tab: the week as planned and as it
+ * happened, today's session, and logging. Visual design follows later
+ * (docs/design/DIRECTION_B.md Step 5).
  */
+
+/** Every status as a symbol and a word, never colour alone. */
+const STATUS: Record<
+  Consistency.DayStatus,
+  { label: string; tone: 'success' | 'warning' | 'danger' | 'info' | 'neutral' | 'brand' }
+> = {
+  done: { label: '✓ Done', tone: 'success' },
+  partial: { label: '◐ Partial', tone: 'warning' },
+  in_progress: { label: '● In progress', tone: 'info' },
+  skipped: { label: '– Skipped', tone: 'neutral' },
+  missed: { label: '✕ Missed', tone: 'danger' },
+  upcoming: { label: '○ Upcoming', tone: 'neutral' },
+  rest: { label: 'Rest day', tone: 'neutral' },
+  optional: { label: 'Optional', tone: 'neutral' },
+  unplanned: { label: 'No plan', tone: 'neutral' },
+};
+
+const ACTIVITIES: { value: ConditioningActivity; label: string }[] = [
+  { value: 'boxing', label: 'Boxing' },
+  { value: 'muay_thai', label: 'Muay Thai' },
+  { value: 'kickboxing', label: 'Kickboxing' },
+  { value: 'bjj', label: 'BJJ' },
+  { value: 'wrestling', label: 'Wrestling' },
+  { value: 'running', label: 'Running' },
+  { value: 'other', label: 'Other' },
+];
+
+const INTENSITIES: { value: Intensity; label: string }[] = [
+  { value: 'easy', label: 'Easy' },
+  { value: 'moderate', label: 'Moderate' },
+  { value: 'hard', label: 'Hard' },
+];
+
 export default function FitnessScreen() {
+  const router = useRouter();
+  const today = localDateISO();
+  const week = useFitnessWeek(today);
+  const recent = useRecentSessions(14);
+  const seed = useSeedProgramme();
+  const start = useStartSession();
+  const skip = useSkipDay();
+  const unskip = useUnskipDay();
+
+  if (week.isPending) {
+    return (
+      <Screen eyebrow="FITNESS" title="Train with intention.">
+        <LoadingState label="Loading your week…" />
+      </Screen>
+    );
+  }
+
+  if (week.isError) {
+    return (
+      <Screen eyebrow="FITNESS" title="Train with intention.">
+        <ErrorState message={week.error.message} onRetry={() => void week.refetch()} />
+      </Screen>
+    );
+  }
+
+  const { summary, labels, todaySessionId } = week.data;
+  const hasPlan = summary.days.some((d) => d.status !== 'unplanned');
+
+  if (!hasPlan) {
+    return (
+      <Screen eyebrow="FITNESS" title="Train with intention.">
+        <EmptyState
+          title="No sessions logged yet"
+          description="Set up your weekly plan: four gym days, two striking days and a recovery day. Past sessions always keep what they were, even if you change the plan later."
+          actionLabel={seed.isPending ? 'Setting up…' : 'Set up your week'}
+          onAction={seed.isPending ? undefined : () => seed.mutate()}
+        />
+        {seed.isError ? (
+          <Text variant="caption" color="danger">
+            {seed.error.message}
+          </Text>
+        ) : null}
+      </Screen>
+    );
+  }
+
+  const todayIndex = summary.days.findIndex((d) => d.date === today);
+  const todayDay = summary.days[todayIndex]!;
+  const weekday = todayIndex + 1;
+  const mutationError = start.error ?? skip.error ?? unskip.error;
+
+  const openWorkout = () => {
+    if (todaySessionId) {
+      router.push(`/workout/${todaySessionId}`);
+      return;
+    }
+    if (!todayDay.templateId) return;
+    start.mutate(
+      { templateId: todayDay.templateId, date: today },
+      { onSuccess: (id) => router.push(`/workout/${id}`) },
+    );
+  };
+
+  const recentLogged = (recent.data ?? []).filter((s) => s.status === 'completed' || s.status === 'in_progress');
+  const tally = [
+    `${summary.done} of ${summary.planned} planned sessions done`,
+    summary.missed ? `${summary.missed} missed` : null,
+    summary.remaining ? `${summary.remaining} to go` : null,
+    summary.optionalDone ? `${summary.optionalDone} optional` : null,
+  ].filter(Boolean);
+
   return (
-    <Screen eyebrow="FITNESS" title="Train with intention.">
-      <HeroCard
-        eyebrow="COMING AFTER FINANCE"
-        title="Not tracking anything yet."
-        body="Training plans, workout templates and set-level logging arrive once the Finance module is complete. Nothing here is recorded, estimated or assumed."
-      />
+    <Screen eyebrow="FITNESS" title="Train with intention." subtitle={`This week: ${tally.join(' · ')}`}>
+      <Card style={styles.panel}>
+        <SectionHead
+          title={`Today · ${WEEKDAY_NAMES[weekday - 1]} · ${labels[weekday] ?? ''}`}
+          trailing={<Badge label={STATUS[todayDay.status].label} tone={STATUS[todayDay.status].tone} />}
+        />
 
-      <Grid columns={2}>
-        <Card style={styles.panel}>
-          <SectionHead title="What this will hold" />
+        {todayDay.kind === 'recovery' ? (
           <Text variant="secondary" color="textSecondary">
-            A weekly plan with gym, boxing and rest days. Workout templates with
-            target sets, reps and weights. A diary logging what you actually
-            did, set by set.
+            Rest day. Recovery is part of the plan.
           </Text>
-        </Card>
+        ) : null}
 
-        <Card style={styles.panel}>
-          <SectionHead title="How it will stay honest" />
-          <Text variant="secondary" color="textSecondary">
-            Sessions snapshot their template when started, so editing a plan
-            never rewrites past workouts. Progress comes only from logged sets —
-            an unlogged lift shows a dash, never an estimate. Weights are stored
-            in whole grams so training volume cannot drift.
+        {todayDay.kind === 'gym' ? (
+          <View style={styles.actions}>
+            {todayDay.status !== 'skipped' ? (
+              <Button
+                label={
+                  todayDay.status === 'done' ? 'View workout' : todaySessionId ? 'Continue workout' : 'Start workout'
+                }
+                loading={start.isPending}
+                onPress={openWorkout}
+              />
+            ) : null}
+            <DaySkipButton status={todayDay.status} date={today} skip={skip} unskip={unskip} />
+          </View>
+        ) : null}
+
+        {todayDay.kind === 'striking' || todayDay.kind === 'optional' ? (
+          <>
+            {todayDay.status === 'done' ? (
+              <Text variant="secondary" color="textSecondary">
+                Nice, logged.
+              </Text>
+            ) : todayDay.status !== 'skipped' ? (
+              <ConditioningForm date={today} />
+            ) : null}
+            {todayDay.kind === 'striking' ? (
+              <DaySkipButton status={todayDay.status} date={today} skip={skip} unskip={unskip} />
+            ) : null}
+          </>
+        ) : null}
+
+        {mutationError ? (
+          <Text variant="caption" color="danger">
+            {mutationError.message}
           </Text>
-        </Card>
-      </Grid>
+        ) : null}
+      </Card>
 
-      <EmptyState
-        title="Nothing to show"
-        description="This module has no data because it has no schema. It will populate from your own logged sessions, not from samples."
-      />
+      <Card style={styles.panel}>
+        <SectionHead title="This week" subtitle="As planned, and as it happened" />
+        {summary.days.map((day, i) => {
+          const wd = i + 1;
+          const isToday = day.date === today;
+          return (
+            <ListRow
+              key={day.date}
+              title={`${WEEKDAY_NAMES[wd - 1]} · ${labels[wd] ?? '—'}`}
+              meta={isToday ? 'Today' : day.date}
+              trailing={
+                <View style={styles.rowEnd}>
+                  <Badge label={STATUS[day.status].label} tone={STATUS[day.status].tone} />
+                  {/* Past days can be marked skipped after the fact, and a skip undone. */}
+                  {!isToday && (day.status === 'missed' || day.status === 'skipped') ? (
+                    <DaySkipButton status={day.status} date={day.date} skip={skip} unskip={unskip} />
+                  ) : null}
+                </View>
+              }
+              last={i === summary.days.length - 1}
+            />
+          );
+        })}
+      </Card>
+
+      <Card style={styles.panel}>
+        <SectionHead title="Recent workouts" subtitle="Last 14 days" />
+        {recentLogged.length === 0 ? (
+          <Text variant="caption" color="textSecondary">
+            No workouts logged yet. They appear here once you start one.
+          </Text>
+        ) : (
+          recentLogged.map((s, i) => (
+            <ListRow
+              key={s.id}
+              title={s.name}
+              meta={s.performedOn}
+              trailing={
+                <Badge
+                  label={s.status === 'completed' ? '✓ Completed' : '● In progress'}
+                  tone={s.status === 'completed' ? 'success' : 'info'}
+                />
+              }
+              onPress={() => router.push(`/workout/${s.id}`)}
+              last={i === recentLogged.length - 1}
+            />
+          ))
+        )}
+      </Card>
     </Screen>
+  );
+}
+
+function DaySkipButton({
+  status,
+  date,
+  skip,
+  unskip,
+}: {
+  status: Consistency.DayStatus;
+  date: string;
+  skip: ReturnType<typeof useSkipDay>;
+  unskip: ReturnType<typeof useUnskipDay>;
+}) {
+  if (status === 'skipped') {
+    return (
+      <Button
+        label="Undo skip"
+        variant="ghost"
+        size="small"
+        accessibilityLabel={`Undo skip on ${date}`}
+        loading={unskip.isPending && unskip.variables === date}
+        onPress={() => unskip.mutate(date)}
+      />
+    );
+  }
+  // Once sets are logged a day cannot be skipped (the database refuses it).
+  if (status === 'upcoming' || status === 'missed') {
+    return (
+      <Button
+        label={status === 'missed' ? 'Mark skipped' : 'Skip today'}
+        variant="ghost"
+        size="small"
+        accessibilityLabel={`Skip training on ${date}`}
+        loading={skip.isPending && skip.variables?.date === date}
+        onPress={() => skip.mutate({ date })}
+      />
+    );
+  }
+  return null;
+}
+
+function ConditioningForm({ date }: { date: string }) {
+  const log = useLogConditioning();
+  const [activity, setActivity] = useState<ConditioningActivity>('boxing');
+  const [minutes, setMinutes] = useState('60');
+  const [intensity, setIntensity] = useState<Intensity>('moderate');
+  const parsed = Number(minutes);
+  const valid = Number.isInteger(parsed) && parsed > 0 && parsed <= 600;
+
+  return (
+    <View style={styles.form}>
+      <Select label="Activity" value={activity} onChange={setActivity} options={ACTIVITIES} />
+      <View style={styles.field}>
+        <Input label="Minutes" numeric value={minutes} onChangeText={setMinutes} />
+      </View>
+      <Select label="Intensity" value={intensity} onChange={setIntensity} options={INTENSITIES} />
+      <Button
+        label="Log session"
+        disabled={!valid}
+        loading={log.isPending}
+        onPress={() => log.mutate({ date, activity, minutes: parsed, intensity })}
+        style={styles.start}
+      />
+      {!valid && minutes !== '' ? (
+        <Text variant="caption" color="danger">
+          Minutes must be a whole number from 1 to 600.
+        </Text>
+      ) : null}
+      {log.isError ? (
+        <Text variant="caption" color="danger">
+          {log.error.message}
+        </Text>
+      ) : null}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   panel: { gap: space[2] },
+  actions: { flexDirection: 'row', gap: space[2], alignItems: 'center', flexWrap: 'wrap' },
+  rowEnd: { flexDirection: 'row', gap: space[2], alignItems: 'center' },
+  form: { gap: space[2] },
+  field: { width: 140 },
+  start: { alignSelf: 'flex-start' },
 });

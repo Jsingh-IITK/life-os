@@ -289,6 +289,82 @@ try {
   await page.goto(`${BASE}/finance`, { waitUntil: 'networkidle' });
   await page.waitForTimeout(2500);
 
+  // --- fitness: the week as planned and as it happened ---------------------
+  // Works on any weekday: rest days, gym days and striking days each check
+  // what is checkable that day. Nothing is left behind: a logged set is
+  // removed again and a skip is undone, so the QA account's history stays
+  // empty and "missed" stays honest.
+  await page.goto(`${BASE}/fitness`, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(3000);
+  const setUpWeek = page.getByRole('button', { name: 'Set up your week' });
+  if (await setUpWeek.isVisible().catch(() => false)) {
+    await setUpWeek.click();
+    await page.getByText('This week', { exact: true }).waitFor({ timeout: 15000 }).catch(() => {});
+    await page.waitForTimeout(1500);
+  }
+  record(
+    'fitness shows the week once the plan is set up',
+    await page.getByText('This week', { exact: true }).isVisible().catch(() => false),
+  );
+
+  const statuses = await page.evaluate(() =>
+    [...document.querySelectorAll('div')]
+      .map((el) => el.textContent?.trim() ?? '')
+      .filter((t) => /^(✓ Done|◐ Partial|● In progress|– Skipped|✕ Missed|○ Upcoming|Rest day|Optional|No plan)$/.test(t)),
+  );
+  // 7 week rows plus today's badge.
+  record('every day of the week shows a status in words', statuses.length >= 8, `${statuses.length} badges`);
+
+  const markSkipped = page.getByRole('button', { name: /^Skip training on \d{4}-\d{2}-\d{2}$/ });
+  const pastMissed = await markSkipped.count();
+  if (pastMissed > 0) {
+    // Only past missed days carry this button in the week list; today's is separate.
+    const target = page.getByRole('button', { name: /^Skip training on / }).last();
+    const label = (await target.getAttribute('aria-label')) ?? '';
+    const date = label.replace('Skip training on ', '');
+    await target.click();
+    const undo = page.getByRole('button', { name: `Undo skip on ${date}` });
+    await undo.waitFor({ timeout: 10000 }).catch(() => {});
+    record('a missed day can be marked skipped', await undo.isVisible().catch(() => false), date);
+    await undo.click().catch(() => {});
+    await page.getByRole('button', { name: `Skip training on ${date}` }).waitFor({ timeout: 10000 }).catch(() => {});
+    record(
+      'undoing the skip shows the day as missed again',
+      await page.getByRole('button', { name: `Skip training on ${date}` }).isVisible().catch(() => false),
+    );
+  } else {
+    console.log('INFO  no past missed day this week (early in the week, plan just started, or all logged); skip checks not run');
+  }
+
+  const startWorkout = page.getByRole('button', { name: /^(Start|Continue) workout$/ });
+  if (await startWorkout.isVisible().catch(() => false)) {
+    await startWorkout.click();
+    await page.waitForURL('**/workout/**', { timeout: 15000 }).catch(() => {});
+    await page.waitForTimeout(3000);
+    record('starting today\'s workout opens it', page.url().includes('/workout/'), page.url());
+
+    const firstKg = page.getByLabel('kg', { exact: true }).first();
+    await firstKg.fill('20');
+    await page.getByLabel('Reps', { exact: true }).first().fill('8');
+    await page.getByRole('button', { name: /^Log set for / }).first().click();
+    const removeSet = page.getByRole('button', { name: /^Remove set / }).first();
+    await removeSet.waitFor({ timeout: 10000 }).catch(() => {});
+    record('a set can be logged', await page.getByText('20kg × 8').first().isVisible().catch(() => false));
+    record(
+      'the first time an exercise is logged it is a baseline, not a PR',
+      (await page.getByText(/baseline/).first().isVisible().catch(() => false)) &&
+        !(await page.getByText(/^★/).first().isVisible().catch(() => false)),
+    );
+    await removeSet.click().catch(() => {});
+    await page.waitForTimeout(2000);
+    record('a logged set can be removed', !(await page.getByText('20kg × 8').first().isVisible().catch(() => false)));
+  } else {
+    console.log('INFO  today is not a gym day; workout logging checks not run');
+  }
+
+  await page.goto(`${BASE}/finance`, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(2500);
+
   // --- design system -------------------------------------------------------
   // Backgrounds live on nested surfaces, not the shell root, so assert the
   // expected token colour appears somewhere in the rendered tree.
