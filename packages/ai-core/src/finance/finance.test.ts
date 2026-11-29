@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { expenseProposalSchema } from './proposal';
+import { financeProposalSchema } from './proposal';
 import { stubExpenseProposal } from './stub';
 import { validateExpenseProposal } from './validate';
 
@@ -160,15 +160,22 @@ describe('validation treats any proposal as untrusted', () => {
 });
 
 describe('the schema given to the model', () => {
-  it('limits categories to the user\'s own names', () => {
-    const schema = expenseProposalSchema(NAMES) as {
-      properties: { category: { anyOf: { enum?: string[] }[] } };
-    };
-    expect(schema.properties.category.anyOf[0]?.enum).toEqual(NAMES);
+  const VOCAB = { categories: NAMES, incomeSources: ['Salary'], accounts: ['Canara Spending account', 'SBI credit card'] };
+  type Schema = { required: string[]; properties: Record<string, { anyOf?: { enum?: string[] }[] }> };
+
+  it('limits categories and income sources to the user\'s own names', () => {
+    const schema = financeProposalSchema(VOCAB) as Schema;
+    expect(schema.properties.category!.anyOf![0]!.enum).toEqual([...NAMES, 'Salary']);
+  });
+
+  it('limits accounts to the user\'s own names', () => {
+    const schema = financeProposalSchema(VOCAB) as Schema;
+    expect(schema.properties.from_account!.anyOf![0]!.enum).toEqual(VOCAB.accounts);
+    expect(schema.properties.to_account!.anyOf![0]!.enum).toEqual(VOCAB.accounts);
   });
 
   it('requires every field so nothing is silently omitted', () => {
-    const schema = expenseProposalSchema(NAMES) as { required: string[]; properties: object };
-    expect(schema.required.sort()).toEqual(Object.keys(schema.properties).sort());
+    const schema = financeProposalSchema(VOCAB) as Schema;
+    expect([...schema.required].sort()).toEqual(Object.keys(schema.properties).sort());
   });
 });

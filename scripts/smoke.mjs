@@ -256,6 +256,35 @@ try {
     'the test expense is cleaned up',
     !(await page.getByRole('button', { name: /^Gym & boxing/ }).first().isVisible().catch(() => false)),
   );
+  // Income and card payments: the right kind of draft, filled in from the
+  // QA account's own names. Discarded rather than saved; saving goes through
+  // the same confirm path the expense check above already covers.
+  await page.goto(`${BASE}/assistant`, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(3000);
+
+  await ask('salary 50000 credited', 'Check this income');
+  const source = await selectedIn('Income source');
+  const landed = await selectedIn('Received in');
+  record(
+    'income is read as income, with source and account filled in',
+    JSON.stringify(source) === JSON.stringify(['Salary']) && landed?.[0]?.endsWith('(default)') === true,
+    `${JSON.stringify(source)} → ${JSON.stringify(landed)}`,
+  );
+  await page.getByRole('button', { name: 'Discard' }).click();
+  await page.waitForTimeout(1500);
+
+  await ask('credit card bill 2000', 'Check this card payment');
+  const card = await selectedIn('Card');
+  const payer = await selectedIn('Paid from');
+  record(
+    'a card bill is a card payment, not spending, with both accounts filled in',
+    card?.length === 1 && payer?.[0]?.endsWith('(default)') === true &&
+      (await page.getByText(/not spending again/).isVisible().catch(() => false)),
+    `${JSON.stringify(payer)} → ${JSON.stringify(card)}`,
+  );
+  await page.getByRole('button', { name: 'Discard' }).click();
+  await page.waitForTimeout(1500);
+
   // History is a stack screen without the sidebar; later checks need a tab.
   await page.goto(`${BASE}/finance`, { waitUntil: 'networkidle' });
   await page.waitForTimeout(2500);

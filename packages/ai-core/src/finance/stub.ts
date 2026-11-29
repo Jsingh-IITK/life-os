@@ -1,23 +1,29 @@
 /**
- * The deterministic stub: reads a short English or Hinglish spending message
+ * The deterministic stub: reads a short English or Hinglish money message
  * with rules, and produces the same proposal shape a model would.
  *
  * D8: the pipeline (routing, validation, drafts, confirmation, logging) is
  * built and tested against this before any provider sees real data. It is
  * deliberately conservative: anything it cannot read stays null, and the
- * validator then asks rather than guesses.
+ * validator and completion then fill it from the user's own data or ask.
  */
 
-import type { ExpenseProposal, PaymentMethod } from './proposal';
+import type { FinanceProposal, PaymentMethod, ProposalVocabulary } from './proposal';
 
 const AMOUNT =
   /(?:₹|\brs\.?|\binr)?\s*(\d[\d,]*(?:\.\d+)?)\s*(k|l|lakhs?|lacs?|cr|crores?|hazaar|hazar|thousand)?(?![\w.])/i;
 
-/** Words that mean money came in. The stub only records expenses. */
-const INCOME = /\b(?:received|got paid|credited|mila|mile|aaya|aaye|refund)\b/i;
+/** Money arriving. */
+const INCOME = /\b(?:received|recieved|got paid|credited|mila|mile|aaya|aaye|aayi|bonus|income|payslip|stipend)\b/i;
 /** "salary" is income unless it is salary paid to someone. */
 const SALARY = /\bsalary\b/i;
 const PAID_STAFF = /\b(?:maid|bai|didi|cook|driver|staff|helper|nanny|guard|watchman)\b/i;
+
+/** Moving money between one's own accounts. */
+const TRANSFER =
+  /\b(?:moved?|transfer(?:red)?|shift(?:ed)?|deposit(?:ed)?|withdr[ae]w|withdrawn|atm|put|sent|send|daale?|dale|daala|bheje?|bheja|dala)\b/i;
+/** Paying off a card, as opposed to spending on one. */
+const CARD_PAYMENT = /\b(?:bill|payment|repa(?:y|id)|dues?|clear(?:ed)?|settle(?:d)?|bhara|bhar diya)\b/i;
 
 const PAYMENT: ReadonlyArray<readonly [RegExp, PaymentMethod]> = [
   [/\b(?:upi|gpay|google pay|phonepe|phone pe|paytm|bhim)\b/i, 'upi'],
@@ -35,8 +41,7 @@ const MERCHANTS = [
 /**
  * Cue words for common spending, each with the words a matching category
  * name is likely to contain, best first. Cues only ever map onto a category
- * the user actually has; with none matching, the stub proposes nothing.
- * More specific cues come first so "whey" beats "food".
+ * the user actually has. More specific cues come first so "whey" beats "food".
  */
 const CATEGORY_CUES: ReadonlyArray<readonly [RegExp, readonly string[]]> = [
   [/\b(?:whey|creatine|protein|supplements?|pre-?workout)\b/i, ['whey', 'creatine', 'supplement', 'protein', 'nutrition']],
@@ -55,54 +60,186 @@ const CATEGORY_CUES: ReadonlyArray<readonly [RegExp, readonly string[]]> = [
   [/\b(?:netflix|spotify|prime|hotstar|youtube|icloud|chatgpt|subscription)\b/i, ['subscription', 'entertainment', 'ott']],
 ];
 
+const INCOME_CUES: ReadonlyArray<readonly [RegExp, readonly string[]]> = [
+  [/\b(?:salary|payslip|bonus|stipend)\b/i, ['salary', 'pay', 'employ']],
+  [/\b(?:freelance|client|invoice|project)\b/i, ['freelance', 'consult', 'business']],
+  [/\b(?:interest|fd)\b/i, ['interest']],
+];
+
 const DATE_WORDS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\b(?:today|aaj)\b/i, 'today'],
   [/\byesterday\b/i, 'yesterday'],
   // "kal" means both yesterday and tomorrow, so it is left unresolved.
 ];
 
-function findCategory(text: string, categories: readonly string[]): { name: string; cue: string } | null {
-  // The user's own category named outright wins.
-  for (const name of categories) {
-    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    if (new RegExp(`\\b${escaped}\\b`, 'i').test(text)) return { name, cue: name };
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Words of an account name worth matching on: not "account", "bank" or "a/c". */
+const GENERIC = new Set(['account', 'accounts', 'bank', 'a/c', 'ac', 'and', 'the', 'my']);
+const tokensOf = (name: string) =>
+  name.toLowerCase().split(/[\s/&-]+/).filter((t) => t.length > 1 && !GENERIC.has(t));
+
+interface Mention {
+  readonly name: string;
+  readonly at: number;
+}
+
+/**
+ * Which of the user's accounts the message names, in order of appearance.
+ * Each word belongs to the best-matching account, so "sbi credit card"
+ * names the card, not "SBI Emergency fund"; a true tie names neither.
+ */
+function mentionedAccounts(text: string, accounts: readonly string[]): Mention[] {
+  const words = [...text.toLowerCase().matchAll(/[a-z0-9-]+/g)].map((m) => ({ w: m[0], at: m.index! }));
+  const scored = accounts
+    .map((name) => {
+      const tokens = tokensOf(name);
+      return { name, hits: words.filter((x) => tokens.includes(x.w)) };
+    })
+    .filter((s) => s.hits.length > 0)
+    .sort((a, b) => b.hits.length - a.hits.length);
+
+  const claimed = new Set<number>();
+  const result: Mention[] = [];
+  for (const s of scored) {
+    const free = s.hits.filter((h) => !claimed.has(h.at));
+    if (free.length === 0) continue;
+    // Another account matching the same words just as well: ambiguous.
+    const tied = scored.some(
+      (o) =>
+        o !== s &&
+        o.hits.filter((h) => !claimed.has(h.at)).length === free.length &&
+        o.hits.some((h) => free.some((f) => f.at === h.at)),
+    );
+    for (const h of free) claimed.add(h.at);
+    if (!tied) result.push({ name: s.name, at: Math.min(...free.map((h) => h.at)) });
   }
-  for (const [cue, nameWords] of CATEGORY_CUES) {
+  return result.sort((a, b) => a.at - b.at);
+}
+
+/** Splits mentioned accounts into source and destination, English or Hinglish. */
+function direction(text: string, mentions: readonly Mention[]): { from: string | null; to: string | null } {
+  const lower = text.toLowerCase();
+  const before = (m: Mention) => lower.slice(Math.max(0, m.at - 12), m.at);
+  // The words right after a mention, up to the next mention or preposition.
+  const after = (m: Mention) => lower.slice(m.at).split(/\b(?:to|into)\b/)[0]!.slice(0, 40);
+  const isSource = (m: Mention) => /\bfrom\s+(?:my\s+)?$/.test(before(m)) || /\bse\b/.test(after(m));
+  const isDest = (m: Mention) =>
+    /\b(?:to|into|in)\s+(?:my\s+)?(?:the\s+)?$/.test(before(m)) || /\b(?:mein|me|main)\b/.test(after(m));
+
+  if (mentions.length >= 2) {
+    const [a, b] = [mentions[0]!, mentions[1]!];
+    // "to B from A" reverses the usual reading order.
+    if (isDest(a) && isSource(b)) return { from: b.name, to: a.name };
+    return { from: a.name, to: b.name };
+  }
+  if (mentions.length === 1) {
+    const m = mentions[0]!;
+    return isSource(m) && !isDest(m) ? { from: m.name, to: null } : { from: null, to: m.name };
+  }
+  return { from: null, to: null };
+}
+
+function findByCue(
+  text: string,
+  names: readonly string[],
+  cues: ReadonlyArray<readonly [RegExp, readonly string[]]>,
+): { name: string; cue: string } | null {
+  // The user's own name for it, said outright, wins.
+  for (const name of names) {
+    if (new RegExp(`\\b${escape(name)}\\b`, 'i').test(text)) return { name, cue: name };
+  }
+  for (const [cue, nameWords] of cues) {
     const hit = cue.exec(text);
     if (!hit) continue;
     for (const word of nameWords) {
-      const name = categories.find((c) => c.toLowerCase().includes(word));
+      const name = names.find((c) => c.toLowerCase().includes(word));
       if (name) return { name, cue: hit[0] };
     }
   }
   return null;
 }
 
-export function stubExpenseProposal(text: string, categories: readonly string[]): ExpenseProposal {
-  const empty: ExpenseProposal = {
-    intent: 'unsupported',
-    amount_text: null,
-    date: null,
-    merchant: null,
-    category: null,
-    payment_method: null,
-    description: null,
-  };
+const EMPTY: FinanceProposal = {
+  intent: 'unsupported',
+  amount_text: null,
+  date: null,
+  merchant: null,
+  category: null,
+  payment_method: null,
+  description: null,
+  from_account: null,
+  to_account: null,
+};
 
-  if (INCOME.test(text) || (SALARY.test(text) && !PAID_STAFF.test(text))) return empty;
+export function stubFinanceProposal(text: string, vocabulary: ProposalVocabulary): FinanceProposal {
   const amount = AMOUNT.exec(text);
-  if (!amount) return empty;
+  if (!amount) return EMPTY;
+  // A refund reverses an earlier expense; not handled by message yet.
+  if (/\brefund(?:ed)?\b/i.test(text)) return EMPTY;
 
-  const merchant = MERCHANTS.find((m) => new RegExp(`\\b${m}\\b`, 'i').test(text)) ?? null;
-  const category = findCategory(text, categories);
-
-  return {
-    intent: 'record_expense',
+  const common = {
     amount_text: amount[0].trim(),
     date: DATE_WORDS.find(([re]) => re.test(text))?.[1] ?? null,
-    merchant,
+  };
+  const paymentMethod = PAYMENT.find(([re]) => re.test(text))?.[1] ?? null;
+  const accountNames = vocabulary.accounts;
+  const mentions = mentionedAccounts(text, accountNames);
+  const isCard = (name: string) => /\bcard\b/i.test(name);
+  const cardMention = mentions.find((m) => isCard(m.name));
+  const assetMentions = mentions.filter((m) => !isCard(m.name));
+
+  // Paying a card: a named card plus "bill", "payment", "clear"... Spending
+  // on a card ("dinner 1200 on sbi credit card") stays an expense.
+  const paidTheCard =
+    cardMention !== undefined &&
+    /\b(?:paid|pay|paying)\s+(?:off\s+)?(?:my\s+|the\s+)?$/i.test(text.slice(Math.max(0, cardMention.at - 20), cardMention.at));
+  if (cardMention && (CARD_PAYMENT.test(text) || paidTheCard)) {
+    return {
+      ...EMPTY,
+      ...common,
+      intent: 'record_card_payment',
+      from_account: assetMentions[0]?.name ?? null,
+      to_account: cardMention.name,
+    };
+  }
+
+  // Moving money: a transfer word and one of the user's own bank or cash
+  // accounts, or two of them named together ("canara se EF mein").
+  // "sent 500 to Ramesh" names no account, so it is spending.
+  if ((TRANSFER.test(text) && assetMentions.length > 0) || assetMentions.length >= 2) {
+    const { from, to } = direction(text, assetMentions);
+    return { ...EMPTY, ...common, intent: 'record_transfer', from_account: from, to_account: to };
+  }
+
+  if (INCOME.test(text) || (SALARY.test(text) && !PAID_STAFF.test(text))) {
+    const source = findByCue(text, vocabulary.incomeSources, INCOME_CUES);
+    const payer = /\bfrom\s+([A-Z][\w.&-]*)/.exec(text)?.[1] ?? null;
+    const payerIsAccount = payer !== null && tokensOf(accountNames.join(' ')).includes(payer.toLowerCase());
+    return {
+      ...EMPTY,
+      ...common,
+      intent: 'record_income',
+      merchant: payer && !payerIsAccount ? payer : null,
+      category: source?.name ?? null,
+      to_account: assetMentions[assetMentions.length - 1]?.name ?? null,
+    };
+  }
+
+  const category = findByCue(text, vocabulary.categories, CATEGORY_CUES);
+  return {
+    ...EMPTY,
+    ...common,
+    intent: 'record_expense',
+    payment_method: paymentMethod,
+    merchant: MERCHANTS.find((m) => new RegExp(`\\b${m}\\b`, 'i').test(text)) ?? null,
     category: category?.name ?? null,
-    payment_method: PAYMENT.find(([re]) => re.test(text))?.[1] ?? null,
     description: category && category.cue !== category.name ? category.cue.toLowerCase() : null,
   };
+}
+
+/** First-version entry point: expenses only; anything else is unsupported. */
+export function stubExpenseProposal(text: string, categories: readonly string[]): FinanceProposal {
+  const p = stubFinanceProposal(text, { categories, incomeSources: [], accounts: [] });
+  return p.intent === 'record_expense' ? p : EMPTY;
 }

@@ -7,7 +7,8 @@
 // confirm_ai_draft / post_transaction.
 //
 // Data minimisation: the model receives the message and the user's own
-// category names. No balances, history or account details.
+// names (spending categories, income sources, bank and card accounts).
+// No balances, amounts, history or account numbers.
 //
 // Secrets:
 //   AI_PROVIDER      "gemini" to call Gemini; anything else (default) → stub.
@@ -24,8 +25,8 @@ import {
   readInteraction,
 } from '../../../packages/ai-core/src/gemini.ts';
 import {
-  EXPENSE_SYSTEM_INSTRUCTION,
-  expenseProposalSchema,
+  FINANCE_SYSTEM_INSTRUCTION,
+  financeProposalSchema,
 } from '../../../packages/ai-core/src/finance/proposal.ts';
 import { routeMessage } from '../../../packages/ai-core/src/router.ts';
 
@@ -79,19 +80,34 @@ Deno.serve(async (req) => {
   if (!apiKey) return json(503, { error: 'provider_not_configured' });
   const model = Deno.env.get('GEMINI_MODEL') || 'gemini-3.5-flash-lite';
 
-  const { data: categories, error: catError } = await supabase
-    .from('ledger_accounts')
-    .select('name')
-    .eq('account_class', 'EXPENSE')
-    .order('name');
-  if (catError) return json(500, { error: 'categories_unavailable' });
-  const names = (categories ?? []).map((c: { name: string }) => c.name);
+  // Names only, read through the caller's RLS.
+  const [categories, sources, accounts] = await Promise.all([
+    supabase.from('ledger_accounts').select('name').eq('account_class', 'EXPENSE').eq('is_archived', false).order('name'),
+    supabase
+      .from('categories')
+      .select('ledger_accounts!inner ( name, account_class, is_archived )')
+      .eq('is_lifestyle', true)
+      .eq('ledger_accounts.account_class', 'INCOME')
+      .eq('ledger_accounts.is_archived', false),
+    supabase
+      .from('financial_accounts')
+      .select('ledger_accounts!inner ( name, is_archived )')
+      .eq('ledger_accounts.is_archived', false),
+  ]);
+  if (categories.error || sources.error || accounts.error) return json(500, { error: 'vocabulary_unavailable' });
+  const nameOf = (row: { ledger_accounts: { name: string } | { name: string }[] }) =>
+    Array.isArray(row.ledger_accounts) ? row.ledger_accounts[0]!.name : row.ledger_accounts.name;
+  const vocabulary = {
+    categories: (categories.data ?? []).map((c: { name: string }) => c.name),
+    incomeSources: (sources.data ?? []).map(nameOf),
+    accounts: (accounts.data ?? []).map(nameOf),
+  };
 
   const body = buildInteractionRequest({
     model,
-    systemInstruction: EXPENSE_SYSTEM_INSTRUCTION,
+    systemInstruction: FINANCE_SYSTEM_INSTRUCTION,
     input: text,
-    schema: expenseProposalSchema(names),
+    schema: financeProposalSchema(vocabulary),
   });
 
   let response: Response;
