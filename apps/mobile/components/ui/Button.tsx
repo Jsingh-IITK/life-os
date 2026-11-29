@@ -20,6 +20,11 @@ export interface ButtonProps {
   /** Accessible name when the label alone is not descriptive enough. */
   accessibilityLabel?: string;
   style?: ViewStyle;
+  /**
+   * Fully rounded. Direction B reserves this for the one page-level call to
+   * action (Log workout, Add transaction); every other button keeps radius.md.
+   */
+  pill?: boolean;
 }
 
 const HEIGHT: Record<ButtonSize, number> = { small: 32, medium: 40, large: 48 };
@@ -34,6 +39,7 @@ export function Button({
   fullWidth = false,
   accessibilityLabel,
   style,
+  pill = false,
 }: ButtonProps) {
   const colors = useColors();
   const [hovered, setHovered] = useState(false);
@@ -74,10 +80,11 @@ export function Button({
           borderWidth: variant === 'primary' ? 0 : 1,
           opacity: inactive ? 0.45 : pressed ? 0.85 : hovered ? 0.92 : 1,
           width: fullWidth ? '100%' : undefined,
+          ...(pill ? { borderRadius: radius.pill, paddingHorizontal: space[5] } : null),
         },
         style,
       ]}>
-      <FocusRing visible={focused} radius={radius.md} />
+      <FocusRing visible={focused} radius={pill ? radius.pill : radius.md} />
       {loading ? (
         <View style={styles.row}>
           <ActivityIndicator

@@ -516,7 +516,7 @@ export function useLogConditioning() {
  * fitness-core's Records and Progression read. Warm-ups are included and
  * filtered by the engines, which own that rule.
  */
-export function useExerciseHistory(exerciseIds: readonly string[], excludeSessionId: string) {
+export function useExerciseHistory(exerciseIds: readonly string[], excludeSessionId: string | null = null) {
   const userId = useUserId();
   const key = [...exerciseIds].sort().join(',');
 
@@ -531,7 +531,6 @@ export function useExerciseHistory(exerciseIds: readonly string[], excludeSessio
             'workout_sets ( set_index, weight_grams, assistance_grams, reps, rir, is_warmup )',
         )
         .in('exercise_id', [...exerciseIds])
-        .neq('session_id', excludeSessionId)
         .eq('workout_sessions.status', 'completed');
       if (error) throw new Error(error.message);
 
@@ -543,6 +542,8 @@ export function useExerciseHistory(exerciseIds: readonly string[], excludeSessio
       };
       const byExercise: Record<string, Records.LoggedSet[]> = {};
       for (const row of (data ?? []) as unknown as Raw[]) {
+        // The session being logged is "now", not history.
+        if (excludeSessionId !== null && row.session_id === excludeSessionId) continue;
         const performedOn = one(row.workout_sessions)?.performed_on;
         if (!performedOn) continue;
         const list = (byExercise[row.exercise_id] ??= []);
@@ -585,6 +586,7 @@ export function learnedStep(history: readonly Records.LoggedSet[]): Grams | null
 // ---------------------------------------------------------------------------
 
 export interface TemplateExercise {
+  exerciseId: string;
   name: string;
   targetSets: number;
   repMin: number;
@@ -606,7 +608,7 @@ export function useWorkoutTemplates() {
     queryFn: async (): Promise<WorkoutTemplate[]> => {
       const { data, error } = await supabase
         .from('workout_templates')
-        .select('id, name, workout_template_exercises ( order_index, target_sets, rep_min, rep_max, exercises ( name ) )')
+        .select('id, name, workout_template_exercises ( exercise_id, order_index, target_sets, rep_min, rep_max, exercises ( name ) )')
         .order('name');
       if (error) throw new Error(error.message);
 
@@ -614,7 +616,7 @@ export function useWorkoutTemplates() {
         id: string;
         name: string;
         workout_template_exercises:
-          | { order_index: number; target_sets: number; rep_min: number; rep_max: number; exercises: Rel<{ name: string }> }[]
+          | { exercise_id: string; order_index: number; target_sets: number; rep_min: number; rep_max: number; exercises: Rel<{ name: string }> }[]
           | null;
       };
       return ((data ?? []) as unknown as Raw[]).map((t) => ({
@@ -623,12 +625,148 @@ export function useWorkoutTemplates() {
         exercises: [...(t.workout_template_exercises ?? [])]
           .sort((a, b) => a.order_index - b.order_index)
           .map((e) => ({
+            exerciseId: e.exercise_id,
             name: one(e.exercises)?.name ?? 'Exercise',
             targetSets: e.target_sets,
             repMin: e.rep_min,
             repMax: e.rep_max,
           })),
       }));
+    },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// The diary: every workout and conditioning session, newest first
+// ---------------------------------------------------------------------------
+
+export interface DiaryExercise {
+  exerciseId: string;
+  name: string;
+  sets: Records.LoggedSet[];
+}
+
+export type DiaryEntry =
+  | {
+      kind: 'workout';
+      id: string;
+      date: string;
+      name: string;
+      status: SessionStatus;
+      exercises: DiaryExercise[];
+    }
+  | {
+      kind: 'conditioning';
+      id: string;
+      date: string;
+      activity: ConditioningActivity;
+      durationSeconds: number;
+      intensity: Intensity;
+    };
+
+export function useWorkoutDiary(limit = 40) {
+  const userId = useUserId();
+
+  return useQuery({
+    queryKey: [...queryKeys.exerciseHistory(userId ?? 'anonymous'), 'diary', limit],
+    enabled: userId !== null,
+    queryFn: async (): Promise<DiaryEntry[]> => {
+      const [sessions, conditioning] = await Promise.all([
+        supabase
+          .from('workout_sessions')
+          .select(
+            'id, name, performed_on, status, workout_session_exercises ( exercise_id, name_snapshot, order_index, ' +
+              'workout_sets ( set_index, weight_grams, assistance_grams, reps, rir, is_warmup ) )',
+          )
+          .in('status', ['completed', 'in_progress'])
+          .order('performed_on', { ascending: false })
+          .limit(limit),
+        supabase
+          .from('conditioning_sessions')
+          .select('id, performed_on, activity, duration_seconds, intensity')
+          .order('performed_on', { ascending: false })
+          .limit(limit),
+      ]);
+      if (sessions.error) throw new Error(sessions.error.message);
+      if (conditioning.error) throw new Error(conditioning.error.message);
+
+      type RawSet = { set_index: number; weight_grams: unknown; assistance_grams: unknown; reps: number; rir: number | null; is_warmup: boolean };
+      type Raw = {
+        id: string;
+        name: string;
+        performed_on: string;
+        status: SessionStatus;
+        workout_session_exercises: { exercise_id: string; name_snapshot: string; order_index: number; workout_sets: RawSet[] | null }[] | null;
+      };
+
+      const workouts: DiaryEntry[] = ((sessions.data ?? []) as unknown as Raw[]).map((s) => ({
+        kind: 'workout',
+        id: s.id,
+        date: s.performed_on,
+        name: s.name,
+        status: s.status,
+        exercises: [...(s.workout_session_exercises ?? [])]
+          .sort((a, b) => a.order_index - b.order_index)
+          .map((e) => ({
+            exerciseId: e.exercise_id,
+            name: e.name_snapshot,
+            sets: [...(e.workout_sets ?? [])]
+              .sort((a, b) => a.set_index - b.set_index)
+              .map((set) => ({
+                sessionId: s.id,
+                performedOn: s.performed_on,
+                setIndex: set.set_index,
+                weight: gramsFromDb(set.weight_grams),
+                assistance: gramsFromDb(set.assistance_grams),
+                reps: Measures.reps(set.reps),
+                rir: set.rir,
+                isWarmup: set.is_warmup,
+              })),
+          })),
+      }));
+
+      const sessionsOfConditioning: DiaryEntry[] = (conditioning.data ?? []).map((c) => ({
+        kind: 'conditioning',
+        id: c.id as string,
+        date: c.performed_on as string,
+        activity: c.activity as ConditioningActivity,
+        durationSeconds: Number(c.duration_seconds),
+        intensity: c.intensity as Intensity,
+      }));
+
+      return [...workouts, ...sessionsOfConditioning].sort((a, b) => b.date.localeCompare(a.date));
+    },
+  });
+}
+
+/** One exercise's library entry and the prescription it is usually done at. */
+export function useExercise(exerciseId: string) {
+  const userId = useUserId();
+
+  return useQuery({
+    queryKey: ['exercise', userId ?? 'anonymous', exerciseId],
+    enabled: userId !== null && exerciseId.length > 0,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('exercises')
+        .select('id, name, workout_template_exercises ( target_sets, rep_min, rep_max, workout_templates ( name ) )')
+        .eq('id', exerciseId)
+        .single();
+      if (error) throw new Error(error.message);
+      type Raw = {
+        id: string;
+        name: string;
+        workout_template_exercises: { target_sets: number; rep_min: number; rep_max: number; workout_templates: Rel<{ name: string }> }[] | null;
+      };
+      const raw = data as unknown as Raw;
+      const first = (raw.workout_template_exercises ?? [])[0];
+      return {
+        id: raw.id,
+        name: raw.name,
+        prescription: first
+          ? { targetSets: first.target_sets, repMin: first.rep_min, repMax: first.rep_max, template: one(first.workout_templates)?.name ?? null }
+          : null,
+      };
     },
   });
 }

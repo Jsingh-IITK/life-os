@@ -1,21 +1,26 @@
 import { StyleSheet, View } from 'react-native';
 
-import { Pill } from '@/components/ui/Pill';
 import { Text } from '@/components/ui/Text';
 import { useColors, useLayout } from '@/design/theme';
-import { space } from '@/design/tokens';
+import { radius, space, typography } from '@/design/tokens';
 
 export interface HeroCardProps {
-  eyebrow: string;
+  /** Small caps line above the title, e.g. "TODAY · TUE". */
+  eyebrow?: string;
   title: string;
-  body: string;
-  statLabel?: string;
-  statValue?: string;
-  statCaption?: string;
+  body?: string;
+  /** Right-hand slot: a Ring, a stat, or a focus chip. Stacks under the text below 768px. */
+  aside?: React.ReactNode;
+  /** Under the body: usually the page's one pill call to action. */
+  children?: React.ReactNode;
 }
 
-/** The mockup's `.hero-card`: brand-tinted panel with a right-aligned stat. */
-export function HeroCard({ eyebrow, title, body, statLabel, statValue, statCaption }: HeroCardProps) {
+/**
+ * Direction B "Warm Cards" hero (docs/design/DIRECTION_B.md, Step 2): the one
+ * card each module page opens with. brandSubtle, radius.xl, no border; a
+ * short line, one key figure, one action.
+ */
+export function HeroCard({ eyebrow, title, body, aside, children }: HeroCardProps) {
   const colors = useColors();
   const { isMobile } = useLayout();
 
@@ -23,55 +28,44 @@ export function HeroCard({ eyebrow, title, body, statLabel, statValue, statCapti
     <View
       style={[
         styles.card,
-        { backgroundColor: colors.brandSubtle, borderColor: colors.borderPrimary },
-        isMobile ? styles.cardMobile : null,
+        { backgroundColor: colors.brandSubtle },
+        isMobile ? styles.cardMobile : styles.cardDesktop,
       ]}>
       <View style={styles.main}>
-        <Pill label={eyebrow} tone="brand" />
-        <Text variant="sectionHeading" style={styles.title}>
-          {title}
-        </Text>
-        <Text variant="caption" color="textSecondary" style={styles.body}>
-          {body}
-        </Text>
-      </View>
-
-      {statValue ? (
-        <View style={[styles.stat, isMobile ? styles.statMobile : null]}>
-          {statLabel ? (
-            <Text variant="caption" color="textSecondary">
-              {statLabel}
-            </Text>
-          ) : null}
-          <Text variant="pageHeading" tabular style={styles.statValue}>
-            {statValue}
+        {eyebrow ? (
+          <Text variant="caption" color="textSecondary" style={styles.eyebrow}>
+            {eyebrow}
           </Text>
-          {statCaption ? (
-            <Text variant="caption" color="textSecondary">
-              {statCaption}
-            </Text>
-          ) : null}
-        </View>
-      ) : null}
+        ) : null}
+        <Text style={isMobile ? styles.titleMobile : styles.titleDesktop}>{title}</Text>
+        {body ? (
+          <Text variant="body" color="textSecondary" style={styles.body}>
+            {body}
+          </Text>
+        ) : null}
+        {children ? <View style={styles.actions}>{children}</View> : null}
+      </View>
+      {aside ? <View style={isMobile ? styles.asideMobile : styles.aside}>{aside}</View> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    borderRadius: 18,
-    borderWidth: 1,
-    padding: space[5],
+  card: { borderRadius: radius.xl, gap: space[5] },
+  cardDesktop: {
+    paddingVertical: 28,
+    paddingHorizontal: 32,
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    gap: space[5],
+    justifyContent: 'space-between',
   },
-  cardMobile: { flexDirection: 'column', alignItems: 'flex-start' },
+  cardMobile: { padding: space[5], flexDirection: 'column' },
   main: { gap: space[2], flexShrink: 1, minWidth: 0 },
-  title: { fontSize: 20 },
-  body: { maxWidth: 540, fontSize: 12 },
-  stat: { alignItems: 'flex-end', minWidth: 130, gap: 2 },
-  statMobile: { alignItems: 'flex-start' },
-  statValue: { letterSpacing: -1 },
+  eyebrow: { fontFamily: typography.cardHeading.fontFamily, letterSpacing: 0.8, textTransform: 'uppercase' },
+  titleDesktop: { ...typography.display, letterSpacing: -0.8 },
+  titleMobile: { fontSize: 24, lineHeight: 30, fontFamily: typography.display.fontFamily, letterSpacing: -0.5 },
+  body: { lineHeight: 21, maxWidth: 520 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2], marginTop: space[2] },
+  aside: { alignItems: 'flex-end' },
+  asideMobile: { alignItems: 'flex-start' },
 });

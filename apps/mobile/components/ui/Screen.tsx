@@ -11,13 +11,15 @@ export interface ScreenProps extends ViewProps {
   title?: string;
   subtitle?: string;
   scroll?: boolean;
+  /** The page's one call to action, right of the title (Direction B). */
+  action?: React.ReactNode;
 }
 
 /**
  * Page frame: themed canvas, responsive padding, and a constrained content
  * column so text does not stretch across a wide desktop window.
  */
-export function Screen({ eyebrow, title, subtitle, scroll = true, children, style, ...rest }: ScreenProps) {
+export function Screen({ eyebrow, title, subtitle, scroll = true, action, children, style, ...rest }: ScreenProps) {
   const colors = useColors();
   const { isMobile, isWide } = useLayout();
   const insets = useSafeAreaInsets();
@@ -27,6 +29,7 @@ export function Screen({ eyebrow, title, subtitle, scroll = true, children, styl
   const body = (
     <View style={[styles.column, { maxWidth: CONTENT_MAX_WIDTH, padding }, style]} {...rest}>
       {title ? (
+        <View style={styles.headerRow}>
         <View style={styles.header}>
           {eyebrow ? (
             <Text variant="caption" color="textSecondary" style={styles.eyebrow}>
@@ -41,6 +44,8 @@ export function Screen({ eyebrow, title, subtitle, scroll = true, children, styl
               {subtitle}
             </Text>
           ) : null}
+        </View>
+        {action ? <View style={styles.action}>{action}</View> : null}
         </View>
       ) : null}
       {children}
@@ -66,7 +71,9 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   scrollContent: { alignItems: 'center' },
   column: { width: '100%', gap: space[5] },
-  header: { gap: space[1] },
+  headerRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', gap: space[3] },
+  header: { gap: space[1], flexShrink: 1, minWidth: 0 },
+  action: { paddingBottom: space[1] },
   eyebrow: { fontSize: 11, letterSpacing: 0.2 },
   title: { letterSpacing: -0.9 },
   subtitle: { maxWidth: 560 },

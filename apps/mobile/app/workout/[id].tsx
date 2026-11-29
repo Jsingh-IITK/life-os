@@ -1,5 +1,5 @@
-import { Measures, Progression, Records, type Grams } from '@life-os/fitness-core';
-import { useLocalSearchParams } from 'expo-router';
+import { Measures, Records, type Grams } from '@life-os/fitness-core';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -15,8 +15,8 @@ import {
   Text,
 } from '@/components/ui';
 import { space } from '@/design/tokens';
+import { nextTarget } from '@/lib/fitness-format';
 import {
-  learnedStep,
   useCompleteSession,
   useDeleteSet,
   useExerciseHistory,
@@ -65,41 +65,6 @@ function lastTime(history: readonly Records.LoggedSet[]): string | null {
   const byLoad = new Map<string, number[]>();
   for (const s of sets) byLoad.set(load(s), [...(byLoad.get(load(s)) ?? []), s.reps]);
   return [...byLoad.entries()].map(([l, reps]) => `${l} × ${reps.join(', ')}`).join(' · ') + ` (${last.performedOn})`;
-}
-
-function aimFor(exercise: SessionExercise, history: readonly Records.LoggedSet[]): string | null {
-  const step = learnedStep(history);
-  const suggestion = Progression.suggestNext(
-    { targetSets: exercise.targetSets, repMin: Measures.reps(exercise.repMin), repMax: Measures.reps(exercise.repMax) },
-    history,
-    // The engine needs a step to compute a new load; without a learned one
-    // the load change is described in words and no number is shown.
-    step ?? Measures.grams(1),
-  );
-  switch (suggestion.action) {
-    case 'establish':
-      return null;
-    case 'increase':
-      return step
-        ? `Aim for ${Measures.formatWeight(suggestion.load)} × ${suggestion.targetReps}: you hit the top of the range on every set last time.`
-        : `Add weight and aim for ${suggestion.targetReps} reps: you hit the top of the range on every set last time.`;
-    case 'decrease':
-      return step
-        ? `Drop to ${Measures.formatWeight(suggestion.load)} × ${suggestion.targetReps}: two sessions below the range at this weight.`
-        : `Drop the weight a step: two sessions below the range at this weight.`;
-    case 'hold': {
-      const at = Measures.formatWeight(suggestion.load);
-      const range = exercise.repMin === exercise.repMax ? `${exercise.repMin}` : `${exercise.repMin}–${exercise.repMax}`;
-      switch (suggestion.reason) {
-        case 'too_few_sets':
-          return `Stay at ${at} and complete all ${exercise.targetSets} sets of ${range} reps.`;
-        case 'below_range_once':
-          return `Stay at ${at} and aim for at least ${suggestion.targetReps} reps on every set.`;
-        case 'building_reps':
-          return `Stay at ${at} and aim for ${suggestion.targetReps} reps per set.`;
-      }
-    }
-  }
 }
 
 function recordText(r: Records.NewRecord): string {
@@ -211,6 +176,7 @@ function ExerciseCard({
   history: Records.LoggedSet[];
   historyReady: boolean;
 }) {
+  const router = useRouter();
   const log = useLogSet(session.id);
   const remove = useDeleteSet(session.id);
 
@@ -218,7 +184,7 @@ function ExerciseCard({
   const done = logged.filter(Records.isWorkingSet).length;
   const records = historyReady ? Records.newRecords(history, logged) : [];
   const previous = historyReady ? lastTime(history) : null;
-  const target = historyReady ? aimFor(exercise, history) : null;
+  const target = historyReady ? nextTarget(exercise, history) : null;
 
   // Pre-fill from the last set logged now, else the last working load before.
   const lastNow = exercise.sets[exercise.sets.length - 1];
@@ -276,6 +242,16 @@ function ExerciseCard({
         <Text variant="caption" color="textSecondary">
           {target}
         </Text>
+      ) : null}
+      {historyReady && previous ? (
+        <Button
+          label="See progress →"
+          variant="ghost"
+          size="small"
+          accessibilityLabel={`${exercise.name} progress`}
+          onPress={() => router.push(`/exercise/${exercise.exerciseId}`)}
+          style={styles.progressLink}
+        />
       ) : null}
 
       {exercise.sets.length === 0 ? (
@@ -359,5 +335,6 @@ const styles = StyleSheet.create({
   setRow: { flexDirection: 'row', alignItems: 'center', gap: space[3] },
   form: { flexDirection: 'row', alignItems: 'flex-end', gap: space[2], flexWrap: 'wrap' },
   field: { width: 110 },
+  progressLink: { alignSelf: 'flex-start' },
   toggle: { paddingBottom: space[2], minHeight: 44, justifyContent: 'flex-end' },
 });

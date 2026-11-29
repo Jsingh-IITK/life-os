@@ -128,6 +128,8 @@ function RootLayoutNav() {
           <Stack.Screen name="transactions" options={{ title: "All transactions" }} />
           <Stack.Screen name="budget" options={{ title: 'Budget' }} />
           <Stack.Screen name="workout/[id]" options={{ title: 'Workout' }} />
+          <Stack.Screen name="workouts" options={{ title: 'Workout diary' }} />
+          <Stack.Screen name="exercise/[id]" options={{ title: 'Exercise progress' }} />
           <Stack.Screen name="accounts" options={{ title: 'Accounts & categories' }} />
         </Stack.Protected>
 

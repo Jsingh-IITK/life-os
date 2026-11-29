@@ -23,11 +23,11 @@ export function Metric({ label, value, delta, deltaTone = 'textMuted', estimate,
   return (
     <Card variant="metric" style={styles.card}>
       <View style={styles.labelRow}>
-        <Text variant="caption" color="textMuted">
+        <Text variant="caption" color="textSecondary">
           {label}
         </Text>
         {estimate ? (
-          <Text variant="caption" color="textMuted">
+          <Text variant="caption" color="textSecondary">
             estimate
           </Text>
         ) : null}
@@ -44,7 +44,7 @@ export function Metric({ label, value, delta, deltaTone = 'textMuted', estimate,
       ) : null}
 
       {footnote ? (
-        <Text variant="caption" color="textMuted">
+        <Text variant="caption" color="textSecondary">
           {footnote}
         </Text>
       ) : null}
@@ -53,6 +53,6 @@ export function Metric({ label, value, delta, deltaTone = 'textMuted', estimate,
 }
 
 const styles = StyleSheet.create({
-  card: { gap: space[2], flexGrow: 1, flexBasis: 200, minWidth: 160 },
+  card: { gap: space[1], minWidth: 0 },
   labelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: space[2] },
 });

@@ -1,62 +1,53 @@
-import { Consistency } from '@life-os/fitness-core';
+import { Consistency, Measures, Records } from '@life-os/fitness-core';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
+import { ScheduleRow } from '@/components/fitness/ScheduleRow';
 import {
-  Badge,
   Button,
   Card,
   EmptyState,
   ErrorState,
+  Grid,
+  HeroCard,
   Input,
-  ListRow,
   LoadingState,
+  Metric,
+  Ring,
   Screen,
   SectionHead,
   Select,
   Text,
 } from '@/components/ui';
-import { space } from '@/design/tokens';
+import { useColors } from '@/design/theme';
+import { fontFamily, radius, space } from '@/design/tokens';
+import { ACTIVITY_LABELS, dayLabel, setsLine } from '@/lib/fitness-format';
 import {
   type ConditioningActivity,
+  type DiaryEntry,
   type Intensity,
   localDateISO,
+  type PlanDay,
   useFitnessWeek,
   useLogConditioning,
-  useRecentSessions,
   useSeedProgramme,
   useSkipDay,
   useStartSession,
   useTrainingPlan,
   useUnskipDay,
+  useWorkoutDiary,
   useWorkoutTemplates,
   WEEKDAY_NAMES,
-  type PlanDay,
   type WorkoutTemplate,
 } from '@/lib/queries/fitness';
 
 /**
- * Functional first version of the Fitness tab: the week as planned and as it
- * happened, today's session, and logging. Visual design follows later
- * (docs/design/DIRECTION_B.md Step 5).
+ * Fitness, Direction B "Warm Cards" (docs/design/DIRECTION_B.md, Step 5):
+ * one hero for today, the week at a glance, what's next, and a diary.
+ * Every number is from the database through fitness-core; nothing is
+ * estimated for show.
  */
-
-/** Every status as a symbol and a word, never colour alone. */
-const STATUS: Record<
-  Consistency.DayStatus,
-  { label: string; tone: 'success' | 'warning' | 'danger' | 'info' | 'neutral' | 'brand' }
-> = {
-  done: { label: '✓ Done', tone: 'success' },
-  partial: { label: '◐ Partial', tone: 'warning' },
-  in_progress: { label: '● In progress', tone: 'info' },
-  skipped: { label: '– Skipped', tone: 'neutral' },
-  missed: { label: '✕ Missed', tone: 'danger' },
-  upcoming: { label: '○ Upcoming', tone: 'neutral' },
-  rest: { label: 'Rest day', tone: 'neutral' },
-  optional: { label: 'Optional', tone: 'neutral' },
-  unplanned: { label: 'No plan', tone: 'neutral' },
-};
 
 const ACTIVITIES: { value: ConditioningActivity; label: string }[] = [
   { value: 'boxing', label: 'Boxing' },
@@ -68,49 +59,41 @@ const ACTIVITIES: { value: ConditioningActivity; label: string }[] = [
   { value: 'other', label: 'Other' },
 ];
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-/** "Mon 30 Nov" from a YYYY-MM-DD calendar date. */
-function shortDate(iso: string): string {
-  const [, m, d] = iso.split('-').map(Number);
-  return `${WEEKDAY_NAMES[Consistency.isoWeekdayOf(iso) - 1]} ${d} ${MONTHS[(m ?? 1) - 1]}`;
-}
-
-function planDayDetail(day: PlanDay): string {
-  switch (day.kind) {
-    case 'gym':
-      return day.exerciseCount !== null
-        ? `${day.exerciseCount} exercises · ${day.workingSets} working sets`
-        : 'Gym session';
-    case 'striking':
-      return 'Striking session';
-    case 'optional':
-      return 'Optional: train if you feel like it';
-    case 'recovery':
-      return 'Rest';
-  }
-}
-
-const reps = (min: number, max: number) => (min === max ? `${min}` : `${min}–${max}`);
-
 const INTENSITIES: { value: Intensity; label: string }[] = [
   { value: 'easy', label: 'Easy' },
   { value: 'moderate', label: 'Moderate' },
   { value: 'hard', label: 'Hard' },
 ];
 
+function planDayDetail(day: PlanDay | undefined): string | undefined {
+  if (!day) return undefined;
+  switch (day.kind) {
+    case 'gym':
+      return day.exerciseCount !== null ? `${day.exerciseCount} exercises · ${day.workingSets} working sets` : 'Gym';
+    case 'striking':
+      return 'Striking';
+    case 'optional':
+      return 'Optional';
+    case 'recovery':
+      return 'Recovery';
+  }
+}
+
+const repRange = (min: number, max: number) => (min === max ? `${min}` : `${min}–${max}`);
+
 export default function FitnessScreen() {
   const router = useRouter();
   const today = localDateISO();
   const week = useFitnessWeek(today);
-  const recent = useRecentSessions(14);
+  const plan = useTrainingPlan();
+  const templates = useWorkoutTemplates();
+  const diary = useWorkoutDiary(60);
   const seed = useSeedProgramme();
   const start = useStartSession();
   const skip = useSkipDay();
   const unskip = useUnskipDay();
-  const plan = useTrainingPlan();
-  const templates = useWorkoutTemplates();
-  const [showLog, setShowLog] = useState(false);
+  const [chooser, setChooser] = useState<'closed' | 'open' | 'conditioning'>('closed');
+  const colors = useColors();
 
   if (week.isPending) {
     return (
@@ -119,7 +102,6 @@ export default function FitnessScreen() {
       </Screen>
     );
   }
-
   if (week.isError) {
     return (
       <Screen eyebrow="FITNESS" title="Train with intention.">
@@ -129,9 +111,7 @@ export default function FitnessScreen() {
   }
 
   const { summary, labels, todaySessionId } = week.data;
-  const hasPlan = summary.days.some((d) => d.status !== 'unplanned');
-
-  if (!hasPlan) {
+  if (!summary.days.some((d) => d.status !== 'unplanned')) {
     return (
       <Screen eyebrow="FITNESS" title="Train with intention.">
         <EmptyState
@@ -152,257 +132,361 @@ export default function FitnessScreen() {
   const todayIndex = summary.days.findIndex((d) => d.date === today);
   const todayDay = summary.days[todayIndex]!;
   const weekday = todayIndex + 1;
-  const mutationError = start.error ?? skip.error ?? unskip.error;
+  const planDays = plan.data?.days ?? [];
+  const todayPlan = planDays.find((d) => d.weekday === weekday);
 
-  // The next three training days from the current plan, rest days left out.
+  // Templates in the order the week uses them.
+  const firstDay = (id: string) => planDays.find((d) => d.templateId === id)?.weekday ?? 8;
+  const orderedTemplates = [...(templates.data ?? [])].sort((a, b) => firstDay(a.id) - firstDay(b.id));
+
+  const startTemplate = (templateId: string) =>
+    // Idempotent: today's session for this template reopens rather than duplicates.
+    start.mutate({ templateId, date: today }, { onSuccess: (id) => router.push(`/workout/${id}`) });
+
+  // Figures from the diary, all from logged sets.
+  const entries = diary.data ?? [];
+  const workouts = entries.filter((e): e is Extract<DiaryEntry, { kind: 'workout' }> => e.kind === 'workout');
+  const fourWeeksAgo = Consistency.addDays(today, -27);
+  const recentCount = entries.filter((e) => e.date >= fourWeeksAgo && (e.kind === 'conditioning' || e.status === 'completed')).length;
+  const weekSets = workouts
+    .filter((w) => w.date >= summary.weekStart && w.status === 'completed')
+    .flatMap((w) => w.exercises.flatMap((e) => e.sets))
+    .filter(Records.isWorkingSet);
+  const weekVolume = Measures.totalVolume(weekSets.map((s) => ({ weight: Records.effectiveLoad(s), reps: s.reps })));
+
   const upNext = Array.from({ length: 7 }, (_, i) => Consistency.addDays(today, i + 1))
-    .map((date) => ({ date, day: plan.data?.days.find((d) => d.weekday === Consistency.isoWeekdayOf(date)) }))
+    .map((date) => ({ date, day: planDays.find((d) => d.weekday === Consistency.isoWeekdayOf(date)) }))
     .filter((x): x is { date: string; day: PlanDay } => x.day !== undefined && x.day.kind !== 'recovery')
     .slice(0, 3);
 
-  const startTemplate = (template: WorkoutTemplate) =>
-    // Idempotent: today's session for this template is reopened, not duplicated.
-    start.mutate(
-      { templateId: template.id, date: today },
-      { onSuccess: (id) => router.push(`/workout/${id}`) },
-    );
-  // Templates in the order the week uses them, not alphabetically.
-  const firstDay = (id: string) => plan.data?.days.find((d) => d.templateId === id)?.weekday ?? 8;
-  const orderedTemplates = [...(templates.data ?? [])].sort((a, b) => firstDay(a.id) - firstDay(b.id));
-  const todayIsConditioning = todayDay.kind === 'striking' || todayDay.kind === 'optional';
-
-  const openWorkout = () => {
-    if (todaySessionId) {
-      router.push(`/workout/${todaySessionId}`);
-      return;
+  // Hero: today's plan, its state, and the one thing to do now.
+  const heroBody = (() => {
+    switch (todayDay.status) {
+      case 'done':
+        return 'Done for today. A little progress adds up.';
+      case 'skipped':
+        return 'Skipped today. The plan picks up tomorrow.';
+      case 'in_progress':
+        return 'Workout in progress. Pick up where you left off.';
+      case 'rest':
+        return upNext[0]
+          ? `Rest day. Recovery is part of the plan. Next: ${upNext[0].day.label}, ${dayLabel(upNext[0].date)}.`
+          : 'Rest day. Recovery is part of the plan.';
+      default:
+        return planDayDetail(todayPlan) ?? '';
     }
-    if (!todayDay.templateId) return;
-    start.mutate(
-      { templateId: todayDay.templateId, date: today },
-      { onSuccess: (id) => router.push(`/workout/${id}`) },
-    );
-  };
+  })();
 
-  const recentLogged = (recent.data ?? []).filter((s) => s.status === 'completed' || s.status === 'in_progress');
-  const tally = [
-    `${summary.done} of ${summary.planned} planned sessions done`,
-    summary.missed ? `${summary.missed} missed` : null,
-    summary.remaining ? `${summary.remaining} to go` : null,
-    summary.optionalDone ? `${summary.optionalDone} optional` : null,
-  ].filter(Boolean);
+  const heroAction = (() => {
+    if (todayDay.kind === 'gym' && todayDay.status !== 'skipped' && todayDay.templateId) {
+      const label = todayDay.status === 'done' ? 'View workout' : todaySessionId ? 'Continue workout →' : `Start ${labels[weekday] ?? 'workout'} →`;
+      return (
+        <Button
+          pill
+          label={label}
+          loading={start.isPending}
+          onPress={() => (todaySessionId ? router.push(`/workout/${todaySessionId}`) : startTemplate(todayDay.templateId!))}
+        />
+      );
+    }
+    if ((todayDay.kind === 'striking' || todayDay.kind === 'optional') && todayDay.status !== 'done' && todayDay.status !== 'skipped') {
+      return <Button pill label="Log today's session →" onPress={() => setChooser('conditioning')} />;
+    }
+    return null;
+  })();
+
+  const canSkipToday = (todayDay.kind === 'gym' || todayDay.kind === 'striking') && (todayDay.status === 'upcoming' || todayDay.status === 'skipped');
+  const mutationError = start.error ?? skip.error ?? unskip.error;
 
   return (
-    <Screen eyebrow="FITNESS" title="Train with intention." subtitle={`This week: ${tally.join(' · ')}`}>
-      <Card style={styles.panel}>
-        <SectionHead
-          title={`Today · ${WEEKDAY_NAMES[weekday - 1]} · ${labels[weekday] ?? ''}`}
-          trailing={<Badge label={STATUS[todayDay.status].label} tone={STATUS[todayDay.status].tone} />}
+    <Screen
+      eyebrow="FITNESS"
+      title="Train with intention."
+      action={<Button pill label="＋ Log workout" onPress={() => setChooser(chooser === 'closed' ? 'open' : 'closed')} />}>
+      {chooser !== 'closed' ? (
+        <LogChooser
+          mode={chooser}
+          todayTemplateId={todayDay.kind === 'gym' ? todayDay.templateId : null}
+          templates={orderedTemplates}
+          starting={start.isPending ? (start.variables?.templateId ?? null) : null}
+          onStart={startTemplate}
+          onConditioning={() => setChooser('conditioning')}
+          onClose={() => setChooser('closed')}
+          date={today}
         />
+      ) : null}
 
-        {todayDay.kind === 'recovery' ? (
-          <Text variant="secondary" color="textSecondary">
-            Rest day. Recovery is part of the plan.
-          </Text>
-        ) : null}
-
-        {todayDay.kind === 'gym' ? (
-          <View style={styles.actions}>
-            {todayDay.status !== 'skipped' ? (
-              <Button
-                label={
-                  todayDay.status === 'done' ? 'View workout' : todaySessionId ? 'Continue workout' : 'Start workout'
-                }
-                loading={start.isPending}
-                onPress={openWorkout}
+      <HeroCard
+        eyebrow={`Today · ${WEEKDAY_NAMES[weekday - 1]}`}
+        title={labels[weekday] ?? 'Today'}
+        body={heroBody}
+        aside={
+          summary.planned > 0 ? (
+            <View style={styles.ringWrap}>
+              <Ring
+                value={summary.done / summary.planned}
+                size={112}
+                thickness={10}
+                caption={`${summary.done}/${summary.planned}`}
+                accessibilityLabel={`${summary.done} of ${summary.planned} planned sessions done this week`}
               />
-            ) : null}
-            <DaySkipButton status={todayDay.status} date={today} skip={skip} unskip={unskip} />
-          </View>
-        ) : null}
-
-        {todayDay.kind === 'striking' || todayDay.kind === 'optional' ? (
-          <>
-            {todayDay.status === 'done' ? (
-              <Text variant="secondary" color="textSecondary">
-                Nice, logged.
+              <Text variant="caption" color="textSecondary">
+                sessions this week
               </Text>
-            ) : todayDay.status !== 'skipped' ? (
-              <ConditioningForm date={today} />
-            ) : null}
-            {todayDay.kind === 'striking' ? (
-              <DaySkipButton status={todayDay.status} date={today} skip={skip} unskip={unskip} />
-            ) : null}
-          </>
+            </View>
+          ) : (
+            <View style={[styles.focus, { backgroundColor: colors.surfacePrimary }]}>
+              <Text variant="caption" color="textSecondary">
+                Your plan
+              </Text>
+              <Text variant="cardHeading">Starts counting tomorrow</Text>
+            </View>
+          )
+        }>
+        {heroAction}
+        {canSkipToday ? (
+          <Button
+            label={todayDay.status === 'skipped' ? 'Undo skip' : 'Skip today'}
+            variant="ghost"
+            loading={skip.isPending || unskip.isPending}
+            onPress={() => (todayDay.status === 'skipped' ? unskip.mutate(today) : skip.mutate({ date: today }))}
+          />
         ) : null}
+      </HeroCard>
 
-        {mutationError ? (
-          <Text variant="caption" color="danger">
-            {mutationError.message}
-          </Text>
-        ) : null}
-      </Card>
+      {mutationError ? (
+        <Text variant="caption" color="danger">
+          {mutationError.message}
+        </Text>
+      ) : null}
 
-      <Card style={styles.panel}>
-        <SectionHead title="Up next" subtitle="Your next training days" />
-        {upNext.length === 0 ? (
-          <Text variant="caption" color="textSecondary">
-            Nothing planned in the next week.
-          </Text>
-        ) : (
-          upNext.map(({ date, day }, i) => (
-            <ListRow
-              key={date}
-              title={`${shortDate(date)} · ${day.label}`}
-              meta={planDayDetail(day)}
-              last={i === upNext.length - 1}
-            />
-          ))
-        )}
-      </Card>
-
-      <Card style={styles.panel}>
-        <SectionHead
-          title="Train now"
-          subtitle={
-            todayDay.kind === 'recovery' ? 'It is a rest day, but you can still train.' : 'Any workout, any day.'
+      <Grid columns={3}>
+        <Metric
+          label="Sessions this week"
+          value={summary.planned > 0 ? `${summary.done} of ${summary.planned}` : '—'}
+          footnote={
+            [summary.missed ? `${summary.missed} missed` : null, summary.remaining ? `${summary.remaining} to go` : null]
+              .filter(Boolean)
+              .join(' · ') || (summary.planned > 0 ? 'On track' : 'Plan starts this week')
           }
         />
-        <View style={styles.actions}>
-          {orderedTemplates.map((t) => (
-            <Button
-              key={t.id}
-              label={`Start ${t.name}`}
-              variant="secondary"
-              size="small"
-              loading={start.isPending && start.variables?.templateId === t.id}
-              onPress={() => startTemplate(t)}
-            />
-          ))}
-          {!todayIsConditioning ? (
-            <Button
-              label={showLog ? 'Hide' : 'Log boxing, BJJ or a run'}
-              variant="ghost"
-              size="small"
-              onPress={() => setShowLog((v) => !v)}
-            />
-          ) : null}
-        </View>
-        {showLog && !todayIsConditioning ? <ConditioningForm date={today} /> : null}
-      </Card>
+        <Metric
+          label="Volume this week"
+          value={weekSets.length > 0 ? Measures.formatVolume(weekVolume) : '—'}
+          footnote={weekSets.length > 0 ? `${weekSets.length} working sets` : 'Nothing lifted yet this week'}
+        />
+        <Metric
+          label="Last 4 weeks"
+          value={diary.isSuccess ? String(recentCount) : '—'}
+          footnote="Workouts and sessions logged"
+        />
+      </Grid>
 
-      <Card style={styles.panel}>
-        <SectionHead title="This week" subtitle="As planned, and as it happened" />
-        {summary.days.map((day, i) => {
-          const wd = i + 1;
-          const isToday = day.date === today;
-          return (
-            <ListRow
-              key={day.date}
-              title={`${WEEKDAY_NAMES[wd - 1]} · ${labels[wd] ?? '—'}`}
-              meta={isToday ? 'Today' : day.date}
-              trailing={
-                <View style={styles.rowEnd}>
-                  <Badge label={STATUS[day.status].label} tone={STATUS[day.status].tone} />
-                  {/* Past days can be marked skipped after the fact, and a skip undone. */}
-                  {!isToday && (day.status === 'missed' || day.status === 'skipped') ? (
-                    <DaySkipButton status={day.status} date={day.date} skip={skip} unskip={unskip} />
-                  ) : null}
-                </View>
-              }
-              last={i === summary.days.length - 1}
-            />
-          );
-        })}
-      </Card>
+      <Grid columns={2}>
+        <Card style={styles.panel}>
+          <SectionHead title="Your week" subtitle="As planned, and as it happened" />
+          {summary.days.map((day, i) => {
+            const wd = i + 1;
+            const isToday = day.date === today;
+            const canMark = !isToday && (day.status === 'missed' || day.status === 'skipped');
+            return (
+              <ScheduleRow
+                key={day.date}
+                day={WEEKDAY_NAMES[wd - 1]!}
+                title={labels[wd] ?? '—'}
+                detail={planDayDetail(planDays.find((p) => p.weekday === wd))}
+                status={day.status}
+                isToday={isToday}
+                trailing={
+                  canMark ? (
+                    <Button
+                      label={day.status === 'skipped' ? 'Undo skip' : 'Mark skipped'}
+                      variant="ghost"
+                      size="small"
+                      accessibilityLabel={day.status === 'skipped' ? `Undo skip on ${day.date}` : `Skip training on ${day.date}`}
+                      loading={(skip.isPending && skip.variables?.date === day.date) || (unskip.isPending && unskip.variables === day.date)}
+                      onPress={() => (day.status === 'skipped' ? unskip.mutate(day.date) : skip.mutate({ date: day.date }))}
+                    />
+                  ) : undefined
+                }
+              />
+            );
+          })}
+        </Card>
 
-      <Card style={styles.panel}>
-        <SectionHead title="Your plan" subtitle="What each workout contains" />
-        {orderedTemplates.map((t) => (
-          <View key={t.id} style={styles.template}>
-            <Text variant="cardHeading">{t.name}</Text>
-            {t.exercises.map((e) => (
-              <Text key={e.name} variant="caption" color="textSecondary">
-                {e.name} · {e.targetSets} × {reps(e.repMin, e.repMax)}
+        <View style={styles.column}>
+          <Card style={styles.panel}>
+            <SectionHead title="Up next" />
+            {upNext.length === 0 ? (
+              <Text variant="caption" color="textSecondary">
+                Nothing planned in the next week.
               </Text>
-            ))}
-          </View>
-        ))}
-        {templates.isError ? (
-          <Text variant="caption" color="danger">
-            {templates.error.message}
-          </Text>
-        ) : null}
-      </Card>
+            ) : (
+              upNext.map(({ date, day }) => (
+                <View key={date} style={styles.nextRow}>
+                  <Text variant="caption" color="textSecondary" style={styles.nextDate}>
+                    {dayLabel(date)}
+                  </Text>
+                  <Text variant="secondary" style={styles.strong}>
+                    {day.label}
+                  </Text>
+                  <Text variant="caption" color="textSecondary">
+                    {planDayDetail(day)}
+                  </Text>
+                </View>
+              ))
+            )}
+          </Card>
+
+          <Card style={styles.panel}>
+            <SectionHead
+              title="Workout diary"
+              subtitle="Your last sessions"
+              trailing={<Button label="Open diary →" variant="ghost" size="small" onPress={() => router.push('/workouts')} />}
+            />
+            {entries.length === 0 ? (
+              <Text variant="caption" color="textSecondary">
+                Nothing logged yet. Tap Log workout to start your first one.
+              </Text>
+            ) : (
+              entries.slice(0, 3).map((e) => <DiaryLine key={`${e.kind}-${e.id}`} entry={e} />)
+            )}
+          </Card>
+        </View>
+      </Grid>
 
       <Card style={styles.panel}>
-        <SectionHead title="Recent workouts" subtitle="Last 14 days" />
-        {recentLogged.length === 0 ? (
-          <Text variant="caption" color="textSecondary">
-            No workouts logged yet. They appear here once you start one.
-          </Text>
-        ) : (
-          recentLogged.map((s, i) => (
-            <ListRow
-              key={s.id}
-              title={s.name}
-              meta={s.performedOn}
-              trailing={
-                <Badge
-                  label={s.status === 'completed' ? '✓ Completed' : '● In progress'}
-                  tone={s.status === 'completed' ? 'success' : 'info'}
-                />
-              }
-              onPress={() => router.push(`/workout/${s.id}`)}
-              last={i === recentLogged.length - 1}
-            />
-          ))
-        )}
+        <SectionHead title="Your plan" subtitle="What each workout contains. Tap an exercise to see its progress." />
+        <Grid columns={3}>
+          {orderedTemplates.map((t) => (
+            <View key={t.id} style={styles.template}>
+              <Text variant="cardHeading">{t.name}</Text>
+              {t.exercises.map((e) => (
+                <Pressable
+                  key={e.exerciseId}
+                  accessibilityRole="link"
+                  accessibilityLabel={`${e.name} progress`}
+                  onPress={() => router.push(`/exercise/${e.exerciseId}`)}
+                  style={styles.planExercise}>
+                  <Text variant="caption" color="textSecondary">
+                    {e.name} · {e.targetSets} × {repRange(e.repMin, e.repMax)}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          ))}
+        </Grid>
       </Card>
-
     </Screen>
   );
 }
 
-function DaySkipButton({
-  status,
-  date,
-  skip,
-  unskip,
-}: {
-  status: Consistency.DayStatus;
-  date: string;
-  skip: ReturnType<typeof useSkipDay>;
-  unskip: ReturnType<typeof useUnskipDay>;
-}) {
-  if (status === 'skipped') {
+function DiaryLine({ entry }: { entry: DiaryEntry }) {
+  const router = useRouter();
+  if (entry.kind === 'conditioning') {
     return (
-      <Button
-        label="Undo skip"
-        variant="ghost"
-        size="small"
-        accessibilityLabel={`Undo skip on ${date}`}
-        loading={unskip.isPending && unskip.variables === date}
-        onPress={() => unskip.mutate(date)}
-      />
+      <View style={styles.diaryLine}>
+        <Text variant="secondary" style={styles.strong}>
+          {ACTIVITY_LABELS[entry.activity] ?? 'Conditioning'}
+        </Text>
+        <Text variant="caption" color="textSecondary">
+          {dayLabel(entry.date)} · {Measures.formatDuration(Measures.seconds(entry.durationSeconds))} · {entry.intensity}
+        </Text>
+      </View>
     );
   }
-  // Once sets are logged a day cannot be skipped (the database refuses it).
-  if (status === 'upcoming' || status === 'missed') {
-    return (
-      <Button
-        label={status === 'missed' ? 'Mark skipped' : 'Skip today'}
-        variant="ghost"
-        size="small"
-        accessibilityLabel={`Skip training on ${date}`}
-        loading={skip.isPending && skip.variables?.date === date}
-        onPress={() => skip.mutate({ date })}
-      />
-    );
-  }
-  return null;
+  const top = entry.exercises.map((x) => ({ name: x.name, line: setsLine(x.sets) })).filter((x) => x.line).slice(0, 2);
+  return (
+    <Pressable accessibilityRole="link" onPress={() => router.push(`/workout/${entry.id}`)} style={styles.diaryLine}>
+      <Text variant="secondary" style={styles.strong}>
+        {entry.name} {entry.status === 'in_progress' ? '· ● in progress' : ''}
+      </Text>
+      <Text variant="caption" color="textSecondary">
+        {dayLabel(entry.date)}
+        {top.length > 0 ? ` · ${top.map((x) => `${x.name} ${x.line}`).join(' · ')}` : ' · no sets yet'}
+      </Text>
+    </Pressable>
+  );
 }
 
-function ConditioningForm({ date }: { date: string }) {
+function LogChooser({
+  mode,
+  todayTemplateId,
+  templates,
+  starting,
+  onStart,
+  onConditioning,
+  onClose,
+  date,
+}: {
+  mode: 'open' | 'conditioning';
+  todayTemplateId: string | null;
+  templates: readonly WorkoutTemplate[];
+  starting: string | null;
+  onStart: (templateId: string) => void;
+  onConditioning: () => void;
+  onClose: () => void;
+  date: string;
+}) {
+  const colors = useColors();
+  const ordered = [...templates].sort((a, b) => Number(b.id === todayTemplateId) - Number(a.id === todayTemplateId));
+
+  return (
+    <Card style={styles.panel}>
+      <SectionHead
+        title={mode === 'conditioning' ? 'Log a session' : 'What are you logging?'}
+        trailing={<Button label="Close" variant="ghost" size="small" onPress={onClose} />}
+      />
+      {mode === 'open' ? (
+        <View style={styles.options}>
+          {ordered.map((t) => (
+            <Pressable
+              key={t.id}
+              accessibilityRole="button"
+              accessibilityLabel={`Log ${t.name}`}
+              onPress={() => onStart(t.id)}
+              style={({ pressed }) => [
+                styles.option,
+                {
+                  borderColor: t.id === todayTemplateId ? colors.brandPrimary : colors.borderPrimary,
+                  borderWidth: t.id === todayTemplateId ? 2 : 1,
+                  backgroundColor: pressed ? colors.surfaceSecondary : colors.surfacePrimary,
+                },
+              ]}>
+              <Text variant="cardHeading">{t.name}</Text>
+              <Text variant="caption" color="textSecondary">
+                {t.id === todayTemplateId ? '● Planned today · ' : ''}
+                {t.exercises.length} exercises
+              </Text>
+              {starting === t.id ? (
+                <Text variant="caption" color="textSecondary">
+                  Opening…
+                </Text>
+              ) : null}
+            </Pressable>
+          ))}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Log boxing, BJJ or a run"
+            onPress={onConditioning}
+            style={({ pressed }) => [
+              styles.option,
+              { borderColor: colors.borderPrimary, borderWidth: 1, backgroundColor: pressed ? colors.surfaceSecondary : colors.surfacePrimary },
+            ]}>
+            <Text variant="cardHeading">Boxing, BJJ or a run</Text>
+            <Text variant="caption" color="textSecondary">
+              Activity, minutes, intensity
+            </Text>
+          </Pressable>
+        </View>
+      ) : (
+        <ConditioningForm date={date} onDone={onClose} />
+      )}
+    </Card>
+  );
+}
+
+function ConditioningForm({ date, onDone }: { date: string; onDone: () => void }) {
   const log = useLogConditioning();
   const [activity, setActivity] = useState<ConditioningActivity>('boxing');
   const [minutes, setMinutes] = useState('60');
@@ -418,10 +502,11 @@ function ConditioningForm({ date }: { date: string }) {
       </View>
       <Select label="Intensity" value={intensity} onChange={setIntensity} options={INTENSITIES} />
       <Button
+        pill
         label="Log session"
         disabled={!valid}
         loading={log.isPending}
-        onPress={() => log.mutate({ date, activity, minutes: parsed, intensity })}
+        onPress={() => log.mutate({ date, activity, minutes: parsed, intensity }, { onSuccess: onDone })}
         style={styles.start}
       />
       {!valid && minutes !== '' ? (
@@ -440,10 +525,18 @@ function ConditioningForm({ date }: { date: string }) {
 
 const styles = StyleSheet.create({
   panel: { gap: space[2] },
-  actions: { flexDirection: 'row', gap: space[2], alignItems: 'center', flexWrap: 'wrap' },
-  rowEnd: { flexDirection: 'row', gap: space[2], alignItems: 'center' },
+  column: { gap: space[4] },
+  ringWrap: { alignItems: 'center', gap: space[1] },
+  focus: { borderRadius: radius.lg, paddingVertical: space[3], paddingHorizontal: space[4], gap: 2 },
+  nextRow: { gap: 2, paddingVertical: space[2] },
+  nextDate: { fontFamily: fontFamily.semibold, letterSpacing: 0.4, textTransform: 'uppercase' },
+  strong: { fontFamily: fontFamily.semibold },
+  diaryLine: { gap: 2, paddingVertical: space[2], minHeight: 44, justifyContent: 'center' },
+  template: { gap: 0, paddingBottom: space[2] },
+  planExercise: { minHeight: 32, justifyContent: 'center' },
+  options: { flexDirection: 'row', flexWrap: 'wrap', gap: space[3] },
+  option: { borderRadius: radius.lg, padding: space[4], gap: 2, minWidth: 180, minHeight: 72 },
   form: { gap: space[2] },
   field: { width: 140 },
   start: { alignSelf: 'flex-start' },
-  template: { gap: 2, paddingVertical: space[2] },
 });

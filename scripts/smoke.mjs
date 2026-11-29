@@ -299,21 +299,33 @@ try {
   const setUpWeek = page.getByRole('button', { name: 'Set up your week' });
   if (await setUpWeek.isVisible().catch(() => false)) {
     await setUpWeek.click();
-    await page.getByText('This week', { exact: true }).waitFor({ timeout: 15000 }).catch(() => {});
+    await page.getByText('Your week', { exact: true }).waitFor({ timeout: 15000 }).catch(() => {});
     await page.waitForTimeout(1500);
   }
   record(
     'fitness shows the week once the plan is set up',
-    await page.getByText('This week', { exact: true }).isVisible().catch(() => false),
+    await page.getByText('Your week', { exact: true }).isVisible().catch(() => false),
   );
 
   // Even on a rest day the page must say what comes next and offer a way to train.
-  const upNextRows = await page.getByText(/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2} [A-Z][a-z]{2} · /).count();
+  const upNextRows = await page.getByText(/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2} [A-Z][a-z]{2}$/).count();
   record('fitness shows the next training days', upNextRows >= 1, `${upNextRows} rows`);
+
+  // The page's one call to action opens a chooser: every workout, plus conditioning.
+  await page.getByRole('button', { name: '＋ Log workout' }).click();
+  await page.getByText('What are you logging?').waitFor({ timeout: 5000 }).catch(() => {});
   record(
-    'any workout can be started from the Fitness tab, any day',
-    (await page.getByRole('button', { name: /^Start (Push|Pull|Upper)/ }).count()) >= 3,
+    'Log workout offers every workout and a conditioning session, any day',
+    (await page.getByRole('button', { name: /^Log (Push|Pull|Upper)/ }).count()) >= 3 &&
+      (await page.getByRole('button', { name: 'Log boxing, BJJ or a run' }).isVisible().catch(() => false)),
   );
+  await page.getByRole('button', { name: 'Log boxing, BJJ or a run' }).click();
+  record(
+    'choosing conditioning shows its form',
+    await page.getByRole('button', { name: 'Log session' }).isVisible().catch(() => false),
+  );
+  await page.getByRole('button', { name: 'Close' }).click();
+  await page.waitForTimeout(500);
   record(
     'the plan shows what each workout contains',
     await page.getByText(/^Incline Dumbbell Press · \d+ × /).first().isVisible().catch(() => false),
@@ -322,10 +334,22 @@ try {
   const statuses = await page.evaluate(() =>
     [...document.querySelectorAll('div')]
       .map((el) => el.textContent?.trim() ?? '')
-      .filter((t) => /^(✓ Done|◐ Partial|● In progress|– Skipped|✕ Missed|○ Upcoming|Rest day|Optional|No plan)$/.test(t)),
+      .filter((t) => /^(✓ Done|◐ Partial|● In progress|– Skipped|✕ Missed|○ Upcoming|● Today|Rest day|○ Optional|Before your plan)$/.test(t)),
   );
-  // 7 week rows plus today's badge.
-  record('every day of the week shows a status in words', statuses.length >= 8, `${statuses.length} badges`);
+  record('every day of the week shows a status in words', statuses.length >= 7, `${statuses.length} badges`);
+
+  await page.getByRole('button', { name: 'Open diary →' }).click();
+  await page.waitForURL('**/workouts', { timeout: 8000 }).catch(() => {});
+  await page.waitForTimeout(2500);
+  record(
+    'the workout diary opens from Fitness',
+    // Stack screens keep earlier pages mounted, so match any visible copy of the title.
+    page.url().includes('/workouts') &&
+      (await page.getByText('Workout diary', { exact: true }).filter({ visible: true }).count()) > 0,
+    page.url(),
+  );
+  await page.goto(`${BASE}/fitness`, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(3000);
 
   const markSkipped = page.getByRole('button', { name: /^Skip training on \d{4}-\d{2}-\d{2}$/ });
   const pastMissed = await markSkipped.count();
@@ -348,7 +372,7 @@ try {
     console.log('INFO  no past missed day this week (early in the week, plan just started, or all logged); skip checks not run');
   }
 
-  const startWorkout = page.getByRole('button', { name: /^(Start|Continue) workout$/ });
+  const startWorkout = page.getByRole('button', { name: /^(Start .+|Continue workout) →$/ });
   if (await startWorkout.isVisible().catch(() => false)) {
     await startWorkout.click();
     await page.waitForURL('**/workout/**', { timeout: 15000 }).catch(() => {});
