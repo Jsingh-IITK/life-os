@@ -151,7 +151,7 @@ export interface AssistantContext {
   categories: readonly FinanceAssistant.CategoryRef[];
   incomeSources: readonly FinanceAssistant.CategoryRef[];
   /** Bank, cash and card accounts, with names and the default flag. */
-  accounts: readonly (FinanceAssistant.NamedAccount & { isDefault: boolean })[];
+  accounts: readonly (FinanceAssistant.NamedAccount & { isDefault: boolean; countsAsSavings?: boolean })[];
   history: FinanceHistory;
 }
 
@@ -190,6 +190,7 @@ export function useAssistantPropose(context: AssistantContext) {
               categories: context.categories.map((c) => c.name),
               incomeSources: context.incomeSources.map((s) => s.name),
               accounts: context.accounts.map((a) => a.name),
+              savingsAccounts: context.accounts.filter((a) => a.countsAsSavings).map((a) => a.name),
             });
 
       const result = FinanceAssistant.validateFinanceProposal(proposal, {

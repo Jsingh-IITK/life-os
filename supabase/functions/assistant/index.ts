@@ -91,7 +91,7 @@ Deno.serve(async (req) => {
       .eq('ledger_accounts.is_archived', false),
     supabase
       .from('financial_accounts')
-      .select('ledger_accounts!inner ( name, is_archived )')
+      .select('ledger_accounts!inner ( name, is_archived, counts_as_savings )')
       .eq('ledger_accounts.is_archived', false),
   ]);
   if (categories.error || sources.error || accounts.error) return json(500, { error: 'vocabulary_unavailable' });
@@ -101,6 +101,11 @@ Deno.serve(async (req) => {
     categories: (categories.data ?? []).map((c: { name: string }) => c.name),
     incomeSources: (sources.data ?? []).map(nameOf),
     accounts: (accounts.data ?? []).map(nameOf),
+    savingsAccounts: (accounts.data ?? [])
+      .filter((row: { ledger_accounts: { counts_as_savings: boolean } | { counts_as_savings: boolean }[] }) =>
+        Array.isArray(row.ledger_accounts) ? row.ledger_accounts[0]!.counts_as_savings : row.ledger_accounts.counts_as_savings,
+      )
+      .map(nameOf),
   };
 
   const body = buildInteractionRequest({

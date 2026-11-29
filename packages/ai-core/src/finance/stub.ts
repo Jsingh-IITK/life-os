@@ -22,6 +22,11 @@ const PAID_STAFF = /\b(?:maid|bai|didi|cook|driver|staff|helper|nanny|guard|watc
 /** Moving money between one's own accounts. */
 const TRANSFER =
   /\b(?:moved?|transfer(?:red)?|shift(?:ed)?|deposit(?:ed)?|withdr[ae]w|withdrawn|atm|put|sent|send|daale?|dale|daala|bheje?|bheja|dala)\b/i;
+/** Putting money aside: "50k to savings", "saved 20000", "EF mein 10k". */
+const SAVING =
+  /\b(?:to|into|in|as|for|towards?)\s+(?:my\s+|the\s+)?(?:savings?|ef|emergency\s+fund)\b|\bsav(?:e|ed|ing)\b|\b(?:savings?|ef|emergency\s+fund)\s+(?:mein|me|main)\b|\d\s*(?:k|l|lakhs?|thousand)?\s+(?:savings?|ef)\s*$/i;
+/** "...from savings" is money leaving savings, not going in. */
+const FROM_SAVINGS = /\bfrom\s+(?:my\s+|the\s+)?(?:savings?|ef|emergency\s+fund)\b/i;
 /** Paying off a card, as opposed to spending on one. */
 const CARD_PAYMENT = /\b(?:bill|payment|repa(?:y|id)|dues?|clear(?:ed)?|settle(?:d)?|bhara|bhar diya)\b/i;
 
@@ -202,6 +207,18 @@ export function stubFinanceProposal(text: string, vocabulary: ProposalVocabulary
       from_account: assetMentions[0]?.name ?? null,
       to_account: cardMention.name,
     };
+  }
+
+  // Putting money into savings is a transfer, never spending. The savings
+  // account is the one named, or the user's only savings account; with
+  // several and none named, it stays empty and the user picks.
+  if (SAVING.test(text) && !FROM_SAVINGS.test(text) && !findByCue(text, vocabulary.categories, CATEGORY_CUES)) {
+    const savings = vocabulary.savingsAccounts ?? [];
+    const namedSavings = assetMentions.find((m) => savings.includes(m.name));
+    const others = assetMentions.filter((m) => m !== namedSavings);
+    const to = namedSavings?.name ?? (savings.length === 1 ? savings[0]! : null);
+    const from = others.find((m) => m.name !== to)?.name ?? null;
+    return { ...EMPTY, ...common, intent: 'record_transfer', from_account: from, to_account: to };
   }
 
   // Moving money: a transfer word and one of the user's own bank or cash

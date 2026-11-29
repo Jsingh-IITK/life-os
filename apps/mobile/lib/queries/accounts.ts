@@ -1,4 +1,4 @@
-import { Money, Postings } from '@life-os/finance-core';
+import { Money } from '@life-os/finance-core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { ledgerCaches, queryKeys } from '@/lib/queries/keys';
@@ -242,39 +242,14 @@ export function useSetOpeningBalance() {
   const userId = useUserId();
 
   return useMutation({
-    mutationFn: async ({
-      accountId,
-      amount,
-      date,
-    }: {
-      accountId: string;
-      amount: Money.Paise;
-      date: string;
-    }) => {
+    // Replaces the account's opening balance (set_opening_balance): entering
+    // ₹90,000 twice leaves ₹90,000, not ₹1,80,000. Later activity is kept.
+    mutationFn: async ({ accountId, amount, date }: { accountId: string; amount: Money.Paise; date: string }) => {
       if (!userId) throw new Error('not signed in');
-
-      const { data: equity, error: equityError } = await supabase
-        .from('ledger_accounts')
-        .select('id')
-        .eq('account_class', 'EQUITY')
-        .limit(1)
-        .single();
-      if (equityError) throw new Error(`No opening-balance account found: ${equityError.message}`);
-
-      const legs = Postings.buildPostings({
-        type: 'opening_balance',
-        amount,
-        accountId,
-        equityAccountId: equity.id as string,
-      });
-
-      const { error } = await supabase.rpc('post_transaction', {
-        payload: {
-          txn_date: date,
-          type: 'opening_balance',
-          description: 'Opening balance',
-          postings: Postings.toRpcPostings(legs),
-        },
+      const { error } = await supabase.rpc('set_opening_balance', {
+        p_ledger_account_id: accountId,
+        p_amount: amount,
+        p_date: date,
       });
       if (error) throw new Error(error.message);
     },
@@ -295,6 +270,8 @@ export interface PaymentAccount {
   name: string;
   kind: 'asset' | 'card';
   isDefault: boolean;
+  /** Money moved here counts as saved. */
+  countsAsSavings: boolean;
 }
 
 export function usePaymentAccounts() {
@@ -306,7 +283,7 @@ export function usePaymentAccounts() {
     queryFn: async (): Promise<PaymentAccount[]> => {
       const { data, error } = await supabase
         .from('financial_accounts')
-        .select('ledger_account_id, is_default, ledger_accounts!inner ( name, account_class, is_archived )')
+        .select('ledger_account_id, is_default, ledger_accounts!inner ( name, account_class, is_archived, counts_as_savings )')
         .eq('ledger_accounts.is_archived', false);
       if (error) throw new Error(error.message);
 
@@ -315,12 +292,14 @@ export function usePaymentAccounts() {
           const la = (Array.isArray(row.ledger_accounts) ? row.ledger_accounts[0] : row.ledger_accounts) as {
             name: string;
             account_class: AccountClass;
+            counts_as_savings: boolean;
           };
           return {
             id: row.ledger_account_id as string,
             name: la.name,
             kind: la.account_class === 'LIABILITY' ? ('card' as const) : ('asset' as const),
             isDefault: row.is_default as boolean,
+            countsAsSavings: la.counts_as_savings ?? false,
           };
         })
         .sort((a, b) => a.name.localeCompare(b.name));

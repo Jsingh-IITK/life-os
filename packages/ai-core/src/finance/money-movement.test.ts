@@ -19,11 +19,17 @@ const CATEGORIES = ['Eating out & social', 'Buffer', 'Gym & boxing'].map((name, 
 // Realized gains come from the lot engine, so they are never offered here.
 const SOURCES = [{ id: 'salary', name: 'Salary' }];
 
-function read(text: string, incomes: PastIncome[] = [], recentCardId: string | null = null): CompletedDraft {
+function read(
+  text: string,
+  incomes: PastIncome[] = [],
+  recentCardId: string | null = null,
+  savingsAccounts: string[] = ['SBI Emergency fund'],
+): CompletedDraft {
   const proposal = stubFinanceProposal(text, {
     categories: CATEGORIES.map((c) => c.name),
     incomeSources: SOURCES.map((s) => s.name),
     accounts: ACCOUNTS.map((a) => a.name),
+    savingsAccounts,
   });
   const v = validateFinanceProposal(proposal, {
     categories: CATEGORIES,
@@ -169,5 +175,38 @@ describe('paying a card', () => {
     );
     expect(v.ok && v.draft.kind === 'transfer' && v.draft.toAccountId).toBeNull();
     expect(v.ok && v.draft.warnings).toContain('account_not_recognised');
+  });
+});
+
+describe('putting money into savings', () => {
+  // The messages that were drafted as a ₹50,000 "Buffer" expense.
+  for (const text of ['50k to savings', '50k as savings', '50k into savings', '50k savings', '50000 savings', 'saved 50k']) {
+    it(`"${text}" is a transfer from the default bank to the savings account, not spending`, () => {
+      const d = read(text);
+      expect(d.kind).toBe('transfer');
+      if (d.kind !== 'transfer') return;
+      expect(d.amount).toBe(50_000_00);
+      expect(d.toAccountId).toBe('sbi-ef');
+      expect(d.fromAccountId).toBe('canara');
+    });
+  }
+
+  it('"EF mein 10k" goes to the emergency fund', () => {
+    const d = read('EF mein 10k');
+    expect(d.kind === 'transfer' && d.toAccountId).toBe('sbi-ef');
+  });
+
+  it('with several savings accounts and none named, the user picks', () => {
+    const d = read('20k to savings', [], null, ['SBI Emergency fund', 'ICICI Salary account']);
+    expect(d.kind === 'transfer' && d.toAccountId).toBe(null);
+  });
+
+  it('a named savings account wins', () => {
+    const d = read('saved 20k in emergency fund', [], null, ['SBI Emergency fund', 'ICICI Salary account']);
+    expect(d.kind === 'transfer' && d.toAccountId).toBe('sbi-ef');
+  });
+
+  it('spending is still spending: "gym 500" is an expense', () => {
+    expect(read('gym 500').kind).toBe('expense');
   });
 });

@@ -46,6 +46,8 @@ export interface ProposalVocabulary {
   readonly incomeSources: readonly string[];
   /** Bank, cash and card accounts. */
   readonly accounts: readonly string[];
+  /** Of those, the accounts the user marked as savings. */
+  readonly savingsAccounts?: readonly string[];
 }
 
 /**
@@ -85,7 +87,12 @@ export function financeProposalSchema(vocabulary: ProposalVocabulary): Record<st
       }),
       description: nullable({ type: 'string', description: 'A few words on what it was for.' }),
       from_account: oneOf(vocabulary.accounts, 'The account money came out of, only if named.'),
-      to_account: oneOf(vocabulary.accounts, 'The account money went into, or the card being paid, only if named.'),
+      to_account: oneOf(
+        vocabulary.accounts,
+        vocabulary.savingsAccounts && vocabulary.savingsAccounts.length > 0
+          ? `The account money went into, or the card being paid, only if named. Money put into savings goes to a savings account: ${vocabulary.savingsAccounts.join(', ')}.`
+          : 'The account money went into, or the card being paid, only if named.',
+      ),
     },
     required: [
       'intent', 'amount_text', 'date', 'merchant', 'category',
@@ -101,5 +108,6 @@ export const FINANCE_SYSTEM_INSTRUCTION = [
   'Leave a field null when the message does not say it. Do not guess the payment method, date or accounts.',
   'Use only the category, income source and account names you are given.',
   'Moving money between the user\'s own accounts is a transfer, not spending. Paying a credit card bill is a card payment.',
+  'Putting money into savings ("50k to savings", "saved 20000") is a transfer to a savings account, never an expense.',
   'If the message is not about money, set intent to "unsupported" and every other field to null.',
 ].join(' ');

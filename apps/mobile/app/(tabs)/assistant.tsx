@@ -83,7 +83,13 @@ export default function AssistantScreen() {
   const propose = useAssistantPropose({
     categories,
     incomeSources: sources.data ?? [],
-    accounts: paymentAccounts.map((a) => ({ id: a.id, name: a.name, kind: a.kind, isDefault: a.isDefault })),
+    accounts: paymentAccounts.map((a) => ({
+      id: a.id,
+      name: a.name,
+      kind: a.kind,
+      isDefault: a.isDefault,
+      countsAsSavings: a.countsAsSavings,
+    })),
     history: history.data ?? { expenses: [], incomes: [], recentCardId: null },
   });
   // Drafts are completed from history and the default account, so wait for
