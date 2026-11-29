@@ -21,6 +21,8 @@ import {
   useArchiveAccount,
   useCreateAccount,
   useRenameAccount,
+  usePaymentAccounts,
+  useSetDefaultAccount,
   useSetOpeningBalance,
   type AccountBalance,
   type AccountClass,
@@ -52,6 +54,9 @@ export default function AccountsScreen() {
   const rename = useRenameAccount();
   const archive = useArchiveAccount();
   const openingBalance = useSetOpeningBalance();
+  const payment = usePaymentAccounts();
+  const setDefault = useSetDefaultAccount();
+  const paymentById = new Map((payment.data ?? []).map((p) => [p.id, p]));
 
   const [newName, setNewName] = useState('');
   const [newKind, setNewKind] = useState<string>('ASSET');
@@ -106,6 +111,12 @@ export default function AccountsScreen() {
         />
       </Card>
 
+      {setDefault.isError ? (
+        <Text variant="caption" color="danger">
+          {setDefault.error.message}
+        </Text>
+      ) : null}
+
       {groups.map((cls) => {
         const inGroup = rows.filter((r) => r.accountClass === cls);
         if (inGroup.length === 0) return null;
@@ -116,6 +127,15 @@ export default function AccountsScreen() {
               <AccountRow
                 key={account.id}
                 account={account}
+                // Only bank, cash and card accounts can be the default: the
+                // one the assistant pre-selects when you don't say how you paid.
+                isDefault={paymentById.get(account.id)?.isDefault ?? false}
+                onMakeDefault={
+                  paymentById.has(account.id) && !paymentById.get(account.id)!.isDefault
+                    ? () => setDefault.mutate(account.id)
+                    : undefined
+                }
+                settingDefault={setDefault.isPending && setDefault.variables === account.id}
                 onRename={(name) => rename.mutate({ id: account.id, name })}
                 onArchive={() => archive.mutate({ id: account.id, archived: true })}
                 onOpeningBalance={(amount) =>
@@ -133,12 +153,18 @@ export default function AccountsScreen() {
 
 function AccountRow({
   account,
+  isDefault,
+  onMakeDefault,
+  settingDefault,
   onRename,
   onArchive,
   onOpeningBalance,
   balanceError,
 }: {
   account: AccountBalance;
+  isDefault: boolean;
+  onMakeDefault?: () => void;
+  settingDefault: boolean;
   onRename: (name: string) => void;
   onArchive: () => void;
   onOpeningBalance: (amount: Money.Paise) => void;
@@ -162,7 +188,20 @@ function AccountRow({
             </Text>
           ) : null}
         </View>
-        <Button label="Edit" variant="ghost" size="small" onPress={() => setEditing(true)} />
+        <View style={styles.actions}>
+          {isDefault ? <Badge label="✓ Default" tone="brand" /> : null}
+          {onMakeDefault ? (
+            <Button
+              label="Make default"
+              variant="ghost"
+              size="small"
+              loading={settingDefault}
+              accessibilityLabel={`Make ${account.name} the default account`}
+              onPress={onMakeDefault}
+            />
+          ) : null}
+          <Button label="Edit" variant="ghost" size="small" onPress={() => setEditing(true)} />
+        </View>
       </View>
     );
   }

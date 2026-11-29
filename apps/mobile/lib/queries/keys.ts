@@ -12,6 +12,8 @@ export const queryKeys = {
   accounts: (userId: string) => ['accounts', userId] as const,
   balances: (userId: string) => ['balances', userId] as const,
   transactions: (userId: string) => ['transactions', userId] as const,
+  paymentAccounts: (userId: string) => ['payment-accounts', userId] as const,
+  expenseHistory: (userId: string) => ['expense-history', userId] as const,
   /** Fitness. Never invalidated by ledger writes, and vice versa. */
   trainingPlan: (userId: string) => ['training-plan', userId] as const,
   recentSessions: (userId: string) => ['recent-sessions', userId] as const,
@@ -33,5 +35,7 @@ export function ledgerCaches(userId: string) {
     queryKeys.transactions(userId),
     queryKeys.monthSummary(userId),
     queryKeys.budget(userId),
+    queryKeys.paymentAccounts(userId),
+    queryKeys.expenseHistory(userId),
   ];
 }

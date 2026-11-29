@@ -281,3 +281,62 @@ export function useSetOpeningBalance() {
     },
   });
 }
+
+// ---------------------------------------------------------------------------
+// Payment accounts and the default
+// ---------------------------------------------------------------------------
+
+/** An account money is paid from: a bank or cash account, or a card. */
+export interface PaymentAccount {
+  id: string;
+  name: string;
+  kind: 'asset' | 'card';
+  isDefault: boolean;
+}
+
+export function usePaymentAccounts() {
+  const userId = useUserId();
+
+  return useQuery({
+    queryKey: queryKeys.paymentAccounts(userId ?? 'anonymous'),
+    enabled: userId !== null,
+    queryFn: async (): Promise<PaymentAccount[]> => {
+      const { data, error } = await supabase
+        .from('financial_accounts')
+        .select('ledger_account_id, is_default, ledger_accounts!inner ( name, account_class, is_archived )')
+        .eq('ledger_accounts.is_archived', false);
+      if (error) throw new Error(error.message);
+
+      return (data ?? [])
+        .map((row) => {
+          const la = (Array.isArray(row.ledger_accounts) ? row.ledger_accounts[0] : row.ledger_accounts) as {
+            name: string;
+            account_class: AccountClass;
+          };
+          return {
+            id: row.ledger_account_id as string,
+            name: la.name,
+            kind: la.account_class === 'LIABILITY' ? ('card' as const) : ('asset' as const),
+            isDefault: row.is_default as boolean,
+          };
+        })
+        .sort((a, b) => a.name.localeCompare(b.name));
+    },
+  });
+}
+
+/** Makes one payment account the default, atomically (set_default_account). */
+export function useSetDefaultAccount() {
+  const client = useQueryClient();
+  const userId = useUserId();
+
+  return useMutation({
+    mutationFn: async (ledgerAccountId: string) => {
+      const { error } = await supabase.rpc('set_default_account', { p_ledger_account_id: ledgerAccountId });
+      if (error) throw new Error(error.message);
+    },
+    onSuccess: () => {
+      if (userId) void client.invalidateQueries({ queryKey: queryKeys.paymentAccounts(userId) });
+    },
+  });
+}

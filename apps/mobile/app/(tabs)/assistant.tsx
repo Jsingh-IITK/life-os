@@ -5,12 +5,13 @@ import { StyleSheet, View } from 'react-native';
 
 import { Button, Card, Input, Screen, SectionHead, Select, Text } from '@/components/ui';
 import { space } from '@/design/tokens';
-import { useHasChartOfAccounts } from '@/lib/queries/accounts';
+import { type PaymentAccount, useHasChartOfAccounts, usePaymentAccounts } from '@/lib/queries/accounts';
 import {
   type AssistantReply,
   useAssistantPropose,
   useConfirmDraft,
   useDismissDraft,
+  useExpenseHistory,
 } from '@/lib/queries/assistant';
 
 /**
@@ -25,6 +26,18 @@ const PAYMENT_LABELS: Record<FinanceAssistant.PaymentMethod, string> = {
   debit_card: 'Debit card',
   cash: 'Cash',
   bank_transfer: 'Bank transfer',
+};
+
+const CATEGORY_SOURCE: Record<FinanceAssistant.CategorySource, string> = {
+  history: 'Category from your past expenses.',
+  proposal: 'Category suggested from what you wrote.',
+  fallback: 'Best guess: nothing matched, so it went to your catch-all category.',
+};
+
+const ACCOUNT_SOURCE: Record<FinanceAssistant.AccountSource, string> = {
+  default: 'Your default account.',
+  recent_card: 'The card you used most recently.',
+  only_card: 'Your only card.',
 };
 
 const WARNING_TEXT: Record<FinanceAssistant.DraftWarning, string> = {
@@ -42,7 +55,17 @@ export default function AssistantScreen() {
     [all],
   );
 
-  const propose = useAssistantPropose(categories);
+  const payment = usePaymentAccounts();
+  const history = useExpenseHistory();
+  const paymentAccounts = payment.data ?? [];
+  const propose = useAssistantPropose({
+    categories,
+    history: history.data ?? { expenses: [], recentCardId: null },
+    accounts: paymentAccounts.map((a) => ({ id: a.id, kind: a.kind, isDefault: a.isDefault })),
+  });
+  // Drafts are completed from history and the default account, so wait for
+  // both rather than produce a draft that asks for what we could have known.
+  const contextReady = payment.isSuccess && history.isSuccess;
   const [text, setText] = useState('');
   const [reply, setReply] = useState<AssistantReply | null>(null);
 
@@ -72,7 +95,7 @@ export default function AssistantScreen() {
         <Button
           label="Read it"
           loading={propose.isPending}
-          disabled={!text.trim() || noAccounts}
+          disabled={!text.trim() || noAccounts || !contextReady}
           onPress={send}
           style={styles.send}
         />
@@ -93,7 +116,7 @@ export default function AssistantScreen() {
           key={reply.logId}
           reply={reply}
           categories={categories}
-          payFrom={all.filter((a) => a.accountClass === 'ASSET' || a.accountClass === 'LIABILITY')}
+          payFrom={paymentAccounts}
           onDone={() => setReply(null)}
         />
       ) : (
@@ -113,25 +136,17 @@ function DraftCard({
 }: {
   reply: Extract<AssistantReply, { kind: 'draft' }>;
   categories: readonly { id: string; name: string }[];
-  payFrom: readonly { id: string; name: string; accountClass: string }[];
+  payFrom: readonly PaymentAccount[];
   onDone: () => void;
 }) {
   const { draft } = reply;
   const confirm = useConfirmDraft();
   const dismiss = useDismissDraft();
 
-  const cards = payFrom.filter((a) => a.accountClass === 'LIABILITY');
-  const assets = payFrom.filter((a) => a.accountClass === 'ASSET');
-  // Pre-select only when there is exactly one sensible account. Otherwise ask.
-  const suggested =
-    draft.paymentMethod === 'credit_card'
-      ? (cards.length === 1 ? cards[0]!.id : '')
-      : assets.length === 1
-        ? assets[0]!.id
-        : '';
+  const cards = payFrom.filter((a) => a.kind === 'card');
 
   const [categoryId, setCategoryId] = useState(draft.categoryId ?? '');
-  const [accountId, setAccountId] = useState(suggested);
+  const [accountId, setAccountId] = useState(draft.accountId ?? '');
   const [saved, setSaved] = useState(false);
 
   const isCard = cards.some((c) => c.id === accountId);
@@ -165,7 +180,23 @@ function DraftCard({
         {draft.description ? ` · ${draft.description}` : ''}
       </Text>
 
-      {draft.warnings.map((w) => (
+      {categoryId === draft.categoryId && draft.categorySource ? (
+        <Text variant="caption" color="textSecondary">
+          {CATEGORY_SOURCE[draft.categorySource]}
+        </Text>
+      ) : null}
+      {accountId === draft.accountId && draft.accountSource ? (
+        <Text variant="caption" color="textSecondary">
+          {ACCOUNT_SOURCE[draft.accountSource]}
+        </Text>
+      ) : !draft.accountId && draft.paymentMethod !== 'cash' && !payFrom.some((a) => a.isDefault && a.kind === 'asset') ? (
+        <Text variant="caption" color="textSecondary">
+          Tip: mark your main bank account as default in Settings → Accounts, and it will be picked for you.
+        </Text>
+      ) : null}
+      {draft.warnings
+        .filter((w) => w !== 'category_not_recognised' || !draft.categoryId)
+        .map((w) => (
         <Text key={w} variant="caption" color="textSecondary">
           {WARNING_TEXT[w]}
         </Text>
@@ -181,7 +212,10 @@ function DraftCard({
         label={isCard ? 'Charged to' : 'Paid from'}
         value={accountId}
         onChange={setAccountId}
-        options={[{ value: '', label: 'Choose…' }, ...payFrom.map((a) => ({ value: a.id, label: a.name }))]}
+        options={[
+          { value: '', label: 'Choose…' },
+          ...payFrom.map((a) => ({ value: a.id, label: a.isDefault ? `${a.name} (default)` : a.name })),
+        ]}
       />
 
       {confirm.isError ? (
