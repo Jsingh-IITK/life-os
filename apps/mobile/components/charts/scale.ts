@@ -53,3 +53,9 @@ export function spreadIndices(length: number, max: number): number[] {
   for (let k = 0; k < max; k++) out.add(Math.round((k * (length - 1)) / (max - 1)));
   return [...out];
 }
+
+/** Pixels an x label needs at 11px: about 6.5px a character plus a gap. */
+export function labelRoom(items: readonly { label: string }[]): number {
+  const longest = items.reduce((n, i) => Math.max(n, i.label.length), 0);
+  return Math.max(32, Math.round(longest * 6.5) + 20);
+}

@@ -3,7 +3,7 @@ import { type LayoutChangeEvent, View } from 'react-native';
 import Svg, { Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 
 import { HitLayer } from '@/components/charts/HitLayer';
-import { niceDomain, scale, spreadIndices } from '@/components/charts/scale';
+import { labelRoom, niceDomain, scale, spreadIndices } from '@/components/charts/scale';
 import { useColors } from '@/design/theme';
 import { fontFamily } from '@/design/tokens';
 
@@ -131,7 +131,7 @@ export function ColumnChart({
                 {format(columns[hi]!.value)}
               </SvgText>
             ) : null}
-            {spreadIndices(columns.length, Math.max(2, Math.min(8, Math.floor(plotW / 72) + 1))).map((i) => (
+            {spreadIndices(columns.length, Math.max(2, Math.min(8, Math.floor(plotW / labelRoom(columns)) + 1))).map((i) => (
               <SvgText
                 key={`x${i}`}
                 x={cx(i)}

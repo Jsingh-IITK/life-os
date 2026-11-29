@@ -3,7 +3,7 @@ import { type LayoutChangeEvent, View } from 'react-native';
 import Svg, { Circle, Line, Path, Text as SvgText } from 'react-native-svg';
 
 import { HitLayer } from '@/components/charts/HitLayer';
-import { niceDomain, scale, spreadIndices } from '@/components/charts/scale';
+import { labelRoom, niceDomain, scale, spreadIndices } from '@/components/charts/scale';
 import { useColors } from '@/design/theme';
 import { fontFamily } from '@/design/tokens';
 
@@ -105,7 +105,7 @@ export function LineChart({
                 {format(t)}
               </SvgText>
             ))}
-            {spreadIndices(points.length, Math.max(2, Math.min(6, Math.floor(plotW / 80) + 1))).map((i) => (
+            {spreadIndices(points.length, Math.max(2, Math.min(6, Math.floor(plotW / labelRoom(points)) + 1))).map((i) => (
               <SvgText
                 key={`x${i}`}
                 x={x(i)}

@@ -47,7 +47,8 @@ export function Metric({ label, value, delta, deltaTone = 'flat', estimate, foot
       </View>
 
       <View style={styles.valueRow}>
-        <Text variant="metric" tabular style={styles.value} numberOfLines={1}>
+        {/* The figure wins: never truncated; the sparkline wraps below it when narrow. */}
+        <Text variant="metric" tabular style={styles.value}>
           {value}
         </Text>
         {trend && trend.length >= 2 ? <Sparkline values={trend} /> : null}
@@ -73,7 +74,7 @@ export function Metric({ label, value, delta, deltaTone = 'flat', estimate, foot
 const styles = StyleSheet.create({
   card: { gap: space[1], minWidth: 0 },
   labelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: space[2] },
-  valueRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[2] },
-  value: { flexShrink: 1 },
+  valueRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: space[2] },
+  value: { flexShrink: 0 },
   pill: { alignSelf: 'flex-start', borderRadius: 999, paddingVertical: 2, paddingHorizontal: space[2] },
 });

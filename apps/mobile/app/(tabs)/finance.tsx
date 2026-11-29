@@ -1,7 +1,8 @@
 import { Money } from '@life-os/finance-core';
 import { useRouter } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet } from 'react-native';
 
+import { ColumnChart, RankedBars } from '@/components/charts';
 import {
   Button,
   Card,
@@ -9,39 +10,42 @@ import {
   Grid,
   ListRow,
   LoadingState,
-  Pill,
+  Metric,
   SampleNotice,
   Screen,
   SectionHead,
   Text,
 } from '@/components/ui';
 import { space } from '@/design/tokens';
+import { amountTone, signedAmount, transactionMeta, transactionTitle } from '@/lib/format';
+import { netWorth, useAccountBalances, useHasChartOfAccounts, useOnboard, type AccountBalance } from '@/lib/queries/accounts';
+import { monthKey, useBudget } from '@/lib/queries/budgets';
+import { useCategorySpend, useMonthSummaries, useMonthSummary } from '@/lib/queries/summary';
 import { useTransactions } from '@/lib/queries/transactions';
-import {
-  netWorth,
-  totalFor,
-  useAccountBalances,
-  useHasChartOfAccounts,
-  useOnboard,
-  type AccountBalance,
-} from '@/lib/queries/accounts';
 
-/** Fallback titles for transactions with no merchant or category. */
-const TYPE_LABELS: Partial<Record<string, string>> = {
-  transfer: 'Transfer',
-  cc_repayment: 'Card repayment',
-  investment_buy: 'Investment purchase',
-  investment_sell: 'Investment redemption',
-  opening_balance: 'Opening balance',
-  adjustment: 'Adjustment',
-};
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const monthLabel = (iso: string) => MONTHS[Number(iso.slice(5, 7)) - 1] ?? iso;
+const inr = (paise: number) => Money.formatINR(Money.paise(Math.round(paise)));
+const compact = (paise: number) => Money.formatCompactINR(Money.paise(Math.round(paise)));
 
+/**
+ * Finance at a glance: this month in four tiles, where the money went,
+ * how months compare, then accounts and the latest entries. Every figure is
+ * derived from the ledger; charts only draw them.
+ */
 export default function FinanceScreen() {
   const router = useRouter();
+  const month = monthKey();
   const accounts = useHasChartOfAccounts();
   const balances = useAccountBalances();
-  const transactions = useTransactions(8);
+  const summary = useMonthSummary(month);
+  const trend = useMonthSummaries(month, 6);
+  const categories = useCategorySpend(month);
+  const budget = useBudget(month);
+  const transactions = useTransactions(5);
   const onboard = useOnboard();
+
+  const addAction = <Button pill label="＋ Add transaction" onPress={() => router.push('/transaction/new')} />;
 
   if (accounts.isPending) {
     return (
@@ -50,7 +54,6 @@ export default function FinanceScreen() {
       </Screen>
     );
   }
-
   if (accounts.isError) {
     return (
       <Screen eyebrow="FINANCE" title="Make your money make sense.">
@@ -59,26 +62,20 @@ export default function FinanceScreen() {
     );
   }
 
-  // No chart of accounts yet. Rather than showing sample figures, offer the
-  // one action that makes the rest of this screen possible.
+  // No chart of accounts yet: offer the one action that makes the rest possible.
   if ((accounts.data?.length ?? 0) === 0) {
     return (
       <Screen eyebrow="FINANCE" title="Make your money make sense.">
         <Card style={styles.setup}>
           <Text variant="sectionHeading">Set up your accounts</Text>
-          <Text variant="secondary" color="textSecondary" style={styles.setupBody}>
-            This creates your chart of accounts: a bank account, a credit card,
-            investment holdings, and the expense categories from your plan.
-            Nothing is posted — every balance starts at zero and builds from
-            the transactions you record.
+          <Text variant="secondary" color="textSecondary">
+            A bank account, a card, investments and your spending categories. Every balance starts at zero.
           </Text>
-
           {onboard.isError ? (
             <Text variant="secondary" color="danger">
               {onboard.error.message}
             </Text>
           ) : null}
-
           <Button
             label={onboard.isPending ? 'Creating accounts…' : 'Create my accounts'}
             loading={onboard.isPending}
@@ -90,90 +87,124 @@ export default function FinanceScreen() {
   }
 
   const rows = balances.data ?? [];
-  const assets = totalFor(rows, 'ASSET');
-  const liabilities = totalFor(rows, 'LIABILITY');
-  const spend = totalFor(rows, 'EXPENSE');
-  const income = totalFor(rows, 'INCOME');
   const worth = netWorth(rows);
+  const s = summary.data;
+  const months = trend.data ?? [];
+  const plannedById = new Map((budget.data?.summary.allocations ?? []).map((a) => [a.categoryId, a.planned]));
+  const totalPlanned = budget.data?.summary.totalPlanned;
+  const hasBudget = (budget.data?.summary.allocations.length ?? 0) > 0;
+  const spend = categories.data ?? [];
 
   const cashAccounts = rows
     .filter((r) => r.accountClass === 'ASSET' || r.accountClass === 'LIABILITY')
     .sort((a, b) => Money.compare(b.balance, a.balance));
 
-  const spendByCategory = rows
-    .filter((r) => r.accountClass === 'EXPENSE' && !Money.isZero(r.balance))
-    .sort((a, b) => Money.compare(b.balance, a.balance));
-
-  const hasActivity = !Money.isZero(spend) || !Money.isZero(income);
+  const nothingYet = s !== undefined && s.transactionCount === 0 && months.every((m) => Money.isZero(m.expenses));
 
   return (
-    <Screen eyebrow="FINANCE" title="Make your money make sense.">
-      {/* Figures below are real — derived from the ledger, not placeholders.
-          The notice only appears while there is nothing recorded yet. */}
-      {!hasActivity ? (
-        <SampleNotice text="Your accounts are ready. These figures stay at zero until you record a transaction." />
-      ) : null}
+    <Screen eyebrow="FINANCE" title="Make your money make sense." action={addAction}>
+      {nothingYet ? <SampleNotice text="Your accounts are ready. Figures fill in as you record transactions." /> : null}
 
       <Grid columns={4}>
-        <Card style={styles.metricCard}>
-          <Text variant="caption" color="textSecondary">Net worth</Text>
-          <Text variant="metric" tabular style={styles.metric}>{Money.formatINR(worth)}</Text>
-          <Text variant="caption" color="textSecondary">Assets minus liabilities</Text>
-        </Card>
-        <Card style={styles.metricCard}>
-          <Text variant="caption" color="textSecondary">Total assets</Text>
-          <Text variant="metric" tabular style={styles.metric}>{Money.formatINR(assets)}</Text>
-          <Text variant="caption" color="textSecondary">{cashAccounts.length} accounts tracked</Text>
-        </Card>
-        <Card style={styles.metricCard}>
-          <Text variant="caption" color="textSecondary">Owed</Text>
-          <Text variant="metric" tabular style={styles.metric}>{Money.formatINR(liabilities)}</Text>
-          <Text variant="caption" color="textSecondary">Card and loan balances</Text>
-        </Card>
-        <Card style={styles.metricCard}>
-          <Text variant="caption" color="textSecondary">Spent so far</Text>
-          <Text variant="metric" tabular style={styles.metric}>{Money.formatINR(spend)}</Text>
-          {/* Transfers, card repayments and investments are excluded
-              structurally — they post no expense leg. */}
-          <Text variant="caption" color="textSecondary">Excludes transfers and investments</Text>
-        </Card>
+        <Metric
+          label="Spent this month"
+          value={s ? Money.formatINR(s.expenses) : '—'}
+          footnote={hasBudget && totalPlanned !== undefined ? `of ${Money.formatINR(totalPlanned)} planned` : undefined}
+          trend={months.map((m) => m.expenses)}
+        />
+        <Metric
+          label="Income this month"
+          value={s ? Money.formatINR(s.income) : '—'}
+          trend={months.map((m) => m.income)}
+        />
+        <Metric
+          label="Saved this month"
+          value={s ? Money.formatINR(s.saved) : '—'}
+          // Exactly as month_summary defines it: income minus spending, over income.
+          footnote={s?.savingsRate === null || s === undefined ? 'No income yet' : `${Math.round(s.savingsRate * 100)}% of income`}
+        />
+        <Metric label="Net worth" value={balances.isSuccess ? Money.formatINR(worth) : '—'} footnote="Assets minus liabilities" />
       </Grid>
-
-      <View style={styles.toolbar}>
-        <Button label="Budget" variant="secondary" onPress={() => router.push('/budget')} />
-        <Button label="＋ Add transaction" onPress={() => router.push('/transaction/new')} />
-      </View>
 
       <Grid columns={2}>
         <Card style={styles.panel}>
           <SectionHead
-            title="Accounts"
-            subtitle="Balances derived from the ledger"
-            trailing={<Pill label={`${cashAccounts.length}`} />}
+            title="This month by category"
+            trailing={
+              <Button
+                label={hasBudget ? 'Budget →' : 'Set a budget →'}
+                variant="ghost"
+                size="small"
+                onPress={() => router.push('/budget')}
+              />
+            }
           />
+          {categories.isPending ? (
+            <LoadingState label="Adding up…" />
+          ) : spend.length === 0 ? (
+            <Text variant="secondary" color="textSecondary" style={styles.empty}>
+              No spending recorded this month.
+            </Text>
+          ) : (
+            <RankedBars
+              rows={spend.map((c) => ({
+                label: c.name,
+                value: c.amount,
+                display: inr(c.amount),
+                target: plannedById.get(c.categoryId),
+              }))}
+              accessibilityLabel={`Spending this month by category. Largest: ${spend[0]!.name}, ${inr(spend[0]!.amount)}.`}
+            />
+          )}
+          {hasBudget && spend.length > 0 ? (
+            <Text variant="caption" color="textSecondary">
+              Tick = planned. ▲ = over plan.
+            </Text>
+          ) : null}
+        </Card>
+
+        <Card style={styles.panel}>
+          <SectionHead title="Monthly spend" />
+          {months.length > 0 && months.some((m) => !Money.isZero(m.expenses)) ? (
+            <ColumnChart
+              columns={months.map((m) => ({ label: monthLabel(m.month), title: monthLabel(m.month), value: m.expenses }))}
+              format={compact}
+              accessibilityLabel={`Spending per month for the last ${months.length} months; this month ${inr(months[months.length - 1]!.expenses)}.`}
+            />
+          ) : (
+            <Text variant="secondary" color="textSecondary" style={styles.empty}>
+              Months appear here as you record spending.
+            </Text>
+          )}
+        </Card>
+      </Grid>
+
+      <Grid columns={2}>
+        <Card style={styles.list}>
+          <SectionHead title="Accounts" />
           {balances.isPending ? (
             <LoadingState label="Calculating balances…" />
           ) : balances.isError ? (
             <ErrorState message={balances.error.message} onRetry={() => void balances.refetch()} />
           ) : (
-            cashAccounts.map((a, i) => (
-              <AccountRow key={a.id} account={a} last={i === cashAccounts.length - 1} />
-            ))
+            <>
+              {/* Accounts holding nothing are counted, not listed: a column of ₹0 says nothing. */}
+              {cashAccounts
+                .filter((a) => !Money.isZero(a.balance))
+                .map((a, i, list) => <AccountRow key={a.id} account={a} last={i === list.length - 1} />)}
+              {cashAccounts.some((a) => Money.isZero(a.balance)) ? (
+                <Text variant="caption" color="textSecondary" style={styles.more}>
+                  +{cashAccounts.filter((a) => Money.isZero(a.balance)).length} with no balance
+                </Text>
+              ) : null}
+            </>
           )}
         </Card>
 
-        <Card style={styles.panel}>
+        <Card style={styles.list}>
           <SectionHead
-            title="Recent transactions"
-            subtitle="Newest first"
-            trailing={
-              <Button
-                label="View all →"
-                variant="ghost"
-                size="small"
-                onPress={() => router.push('/transactions')}
-              />
-            }
+            title="Recent"
+            trailing={<Button label="View all →" variant="ghost" size="small" onPress={() => router.push('/transactions')} />}
           />
           {transactions.isPending ? (
             <LoadingState label="Loading transactions…" />
@@ -181,42 +212,18 @@ export default function FinanceScreen() {
             <ErrorState message={transactions.error.message} onRetry={() => void transactions.refetch()} />
           ) : (transactions.data?.length ?? 0) === 0 ? (
             <Text variant="secondary" color="textSecondary" style={styles.empty}>
-              Nothing recorded yet. Add your first transaction to see it here.
+              Nothing recorded yet.
             </Text>
           ) : (
-            (transactions.data ?? []).map((t, i) => (
+            (transactions.data ?? []).map((t, i, list) => (
               <ListRow
                 key={t.id}
                 onPress={() => router.push(`/transaction/${t.id}`)}
-                title={t.merchant || t.categoryName || TYPE_LABELS[t.type] || t.type}
-                meta={`${t.date}${t.categoryName ? ` · ${t.categoryName}` : ''}`}
-                // Sign reflects how the money reads, not the ledger's
-                // debit-positive convention. A transfer gets neither sign
-                // because it is neither spent nor earned.
-                amount={
-                  (t.direction === 'in' ? '+' : t.direction === 'out' ? '−' : '') +
-                  Money.formatINR(t.amount)
-                }
-                amountTone={t.direction === 'in' ? 'success' : 'textPrimary'}
-                last={i === (transactions.data?.length ?? 0) - 1}
-              />
-            ))
-          )}
-        </Card>
-
-        <Card style={styles.panel}>
-          <SectionHead title="Spending by category" subtitle="This is everything recorded so far" />
-          {spendByCategory.length === 0 ? (
-            <Text variant="secondary" color="textSecondary" style={styles.empty}>
-              Nothing recorded yet. Categories appear here as you add expenses.
-            </Text>
-          ) : (
-            spendByCategory.map((c, i) => (
-              <ListRow
-                key={c.id}
-                title={c.name}
-                amount={Money.formatINR(c.balance)}
-                last={i === spendByCategory.length - 1}
+                title={transactionTitle(t)}
+                meta={transactionMeta(t)}
+                amount={signedAmount(t)}
+                amountTone={amountTone(t)}
+                last={i === list.length - 1}
               />
             ))
           )}
@@ -227,14 +234,12 @@ export default function FinanceScreen() {
 }
 
 function AccountRow({ account, last }: { account: AccountBalance; last: boolean }) {
-  const isLiability = account.accountClass === 'LIABILITY';
   return (
     <ListRow
       title={account.name}
-      meta={isLiability ? 'Credit card · owed' : 'Asset'}
+      meta={account.accountClass === 'LIABILITY' ? 'Owed' : undefined}
       amount={Money.formatINR(account.balance)}
-      // Money owed is not a loss; it reads in the normal colour, with the
-      // meaning carried by the label rather than by red text.
+      // Money owed is not a loss: the label carries the meaning, not red text.
       amountTone="textPrimary"
       last={last}
     />
@@ -242,11 +247,9 @@ function AccountRow({ account, last }: { account: AccountBalance; last: boolean 
 }
 
 const styles = StyleSheet.create({
-  metricCard: { gap: space[1], minHeight: 112 },
-  metric: { fontSize: 25, letterSpacing: -1, marginTop: space[1] },
-  panel: { gap: 0 },
+  panel: { gap: space[3] },
+  list: { gap: 0 },
   setup: { gap: space[3], alignItems: 'flex-start', maxWidth: 560 },
-  setupBody: { maxWidth: 520 },
-  empty: { paddingVertical: space[5] },
-  toolbar: { flexDirection: 'row', justifyContent: 'flex-end', gap: space[3] },
+  empty: { paddingVertical: space[4] },
+  more: { paddingTop: space[3] },
 });
