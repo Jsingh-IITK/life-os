@@ -40,6 +40,12 @@
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "b28bb558-cf90-4a50-ba5b-48a63b7a47cb"
+      }
+    },
+    "owner": "jyoti25iitk"
   }
 }

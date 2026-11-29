@@ -23,4 +23,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ios: { ...config.ios, bundleIdentifier: isProd ? 'com.jsingh.lifeos' : 'com.jsingh.lifeos.dev' },
   android: { ...config.android, package: isProd ? 'com.jsingh.lifeos' : 'com.jsingh.lifeos.dev' },
   extra: { ...config.extra, appEnv: APP_ENV },
+  // Over-the-air JS updates (EAS Update). Each build listens on its profile's
+  // channel (eas.json), so a dev update never reaches the prod app. A new
+  // app version (native change) needs a new APK; same version, an update.
+  runtimeVersion: { policy: 'appVersion' },
+  updates: { url: `https://u.expo.dev/${(config.extra?.eas as { projectId?: string } | undefined)?.projectId}` },
 });
