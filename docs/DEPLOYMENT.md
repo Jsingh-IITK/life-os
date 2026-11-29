@@ -48,7 +48,11 @@ approval. Until the secrets exist, the deploy steps are skipped rather than fail
 
 ### Netlify
 
-1. Add the GitHub repo as a new site. The build settings come from `netlify.toml`.
+Site: `lifeos-jsingh` (prod `lifeos-jsingh.netlify.app`, dev `dev--lifeos-jsingh.netlify.app`).
+
+1. Add the GitHub repo as a new site. Leave **base directory, build command and publish
+   directory empty** in the UI. Netlify reads `netlify.toml` from the base directory, so a UI
+   base of `apps/mobile` silently ignores the repo's config, including the font fix.
 2. Under Site configuration → Build & deploy → Branches, enable branch deploys for `dev`.
 3. Under Environment variables, set `EXPO_PUBLIC_SUPABASE_URL` and
    `EXPO_PUBLIC_SUPABASE_ANON_KEY` with different values per deploy context:
