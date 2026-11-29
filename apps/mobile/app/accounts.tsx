@@ -1,3 +1,4 @@
+import { EmergencyFundCard } from '@/components/finance/EmergencyFundCard';
 import { Money } from '@life-os/finance-core';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -110,6 +111,8 @@ export default function AccountsScreen() {
           }
         />
       </Card>
+
+      <EmergencyFundCard />
 
       {setDefault.isError ? (
         <Text variant="caption" color="danger">

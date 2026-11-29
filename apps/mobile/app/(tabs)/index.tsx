@@ -1,8 +1,8 @@
-import { Money } from '@life-os/finance-core';
+import { Goals, Money } from '@life-os/finance-core';
 import { useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
-import { ColumnChart, DonutChart } from '@/components/charts';
+import { ColumnChart, DonutChart, RankedBars } from '@/components/charts';
 import { WeekStrip } from '@/components/fitness/WeekStrip';
 import {
   Button,
@@ -13,6 +13,7 @@ import {
   HeroCard,
   ListRow,
   LoadingState,
+  ProgressBar,
   Metric,
   Ring,
   Screen,
@@ -21,7 +22,7 @@ import {
 } from '@/components/ui';
 import { fontFamily, space } from '@/design/tokens';
 import { amountTone, signedAmount, transactionMeta, transactionTitle } from '@/lib/format';
-import { useHasChartOfAccounts } from '@/lib/queries/accounts';
+import { useEmergencyFund, useHasChartOfAccounts } from '@/lib/queries/accounts';
 import { monthKey, useBudget } from '@/lib/queries/budgets';
 import { ACTIVITY_LABELS, dayLabel } from '@/lib/fitness-format';
 import {
@@ -60,6 +61,7 @@ export default function HomeScreen() {
   const categories = useCategorySpend(month);
   const diary = useWorkoutDiary(6);
   const start = useStartSession();
+  const fund = useEmergencyFund();
 
   // Never any part of the email address: a display name, or no name at all.
   const title = greetingFor(profile.data?.displayName);
@@ -106,6 +108,13 @@ export default function HomeScreen() {
   const todayLabel = labels[todayIndex + 1];
   const todaySessionId = week.data?.todaySessionId ?? null;
   const spend = categories.data ?? [];
+
+  // Goals: the user's own targets against what the ledger says.
+  const savingsTarget = budget.data?.savingsTarget ?? null;
+  const savings = savingsTarget === null ? null : Goals.progress(s.saved, savingsTarget);
+  const ef = fund.data ?? null;
+  const efGoal = ef?.target != null ? Goals.progress(ef.balance, ef.target) : null;
+  const covered = ef ? Goals.monthsCovered(ef.balance, months.map((m) => m.expenses)) : null;
 
   // The next planned training day, rest left out.
   const nextUp = Array.from({ length: 7 }, (_, i) => Consistency.addDays(today, i + 1))
@@ -286,6 +295,97 @@ export default function HomeScreen() {
 
       <Grid columns={2}>
         <Card style={styles.panel}>
+          <SectionHead
+            title="Budget vs spent"
+            trailing={
+              <Button label={hasBudget ? 'Budget →' : 'Set a budget →'} variant="ghost" size="small" onPress={() => router.push('/budget')} />
+            }
+          />
+          {hasBudget && b ? (
+            <>
+              <RankedBars
+                rows={b.allocations.map((a) => ({
+                  label: a.categoryName,
+                  value: a.actual,
+                  display: `${compact(a.actual)} / ${compact(a.planned)}`,
+                  target: a.planned,
+                }))}
+                max={6}
+                accessibilityLabel={`Budget against spending by category: ${Money.formatINR(b.totalActual)} spent of ${Money.formatINR(b.totalPlanned)} planned.`}
+              />
+              <Text variant="caption" color="textSecondary">
+                Bar = spent · tick = budget · ▲ = over
+              </Text>
+            </>
+          ) : (
+            <Text variant="secondary" color="textSecondary">
+              Give each category a monthly limit and see spending against it here.
+            </Text>
+          )}
+        </Card>
+
+        <Card style={styles.panel}>
+          <SectionHead title="Goals" />
+          <View style={styles.goal}>
+            <View style={styles.goalHead}>
+              <Text variant="secondary" style={styles.strong}>
+                Savings this month
+              </Text>
+              {savingsTarget === null ? (
+                <Button label="Set a goal →" variant="ghost" size="small" onPress={() => router.push('/budget')} />
+              ) : null}
+            </View>
+            {savings && savingsTarget !== null ? (
+              <>
+                <ProgressBar
+                  value={savings.ratio}
+                  label={`${Money.formatINR(s.saved)} of ${Money.formatINR(savingsTarget)}`}
+                  detail={`${Math.round(savings.ratio * 100)}%`}
+                />
+                <Text variant="caption" color="textSecondary">
+                  {savings.reached ? '✓ Goal reached' : `${Money.formatINR(savings.remaining)} to go`}
+                </Text>
+              </>
+            ) : (
+              <Text variant="caption" color="textSecondary">
+                How much do you want to save this month?
+              </Text>
+            )}
+          </View>
+
+          <View style={styles.goal}>
+            <View style={styles.goalHead}>
+              <Text variant="secondary" style={styles.strong}>
+                Emergency fund
+              </Text>
+              {!ef || ef.target === null ? (
+                <Button label="Set up →" variant="ghost" size="small" onPress={() => router.push('/accounts')} />
+              ) : null}
+            </View>
+            {ef && efGoal && ef.target !== null ? (
+              <>
+                <ProgressBar
+                  value={efGoal.ratio}
+                  label={`${Money.formatINR(ef.balance)} of ${Money.formatINR(ef.target)}`}
+                  detail={`${Math.round(efGoal.ratio * 100)}%`}
+                />
+                <Text variant="caption" color="textSecondary">
+                  {[covered !== null ? `Covers ${covered} months of spending` : null, efGoal.reached ? '✓ Target reached' : `${Money.formatINR(efGoal.remaining)} to go`]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </Text>
+              </>
+            ) : (
+              <Text variant="caption" color="textSecondary">
+                {ef ? `${Money.formatINR(ef.balance)} in ${ef.name}. Set a target to track it.` : 'Pick the account that holds it and a target.'}
+              </Text>
+            )}
+          </View>
+        </Card>
+      </Grid>
+
+      <Grid columns={2}>
+        <Card style={styles.panel}>
           <SectionHead title="Monthly spend" />
           {months.some((m) => !Money.isZero(m.expenses)) ? (
             <ColumnChart
@@ -337,4 +437,6 @@ const styles = StyleSheet.create({
   nextLabel: { fontFamily: fontFamily.semibold, letterSpacing: 0.8 },
   strong: { fontFamily: fontFamily.semibold },
   left: { alignSelf: 'flex-start', marginTop: space[2] },
+  goal: { gap: space[2] },
+  goalHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 32 },
 });

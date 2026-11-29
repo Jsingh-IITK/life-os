@@ -340,3 +340,64 @@ export function useSetDefaultAccount() {
     },
   });
 }
+
+export interface EmergencyFund {
+  accountId: string;
+  name: string;
+  /** The designated account's balance: the fund is that money, not extra money. */
+  balance: Money.Paise;
+  target: Money.Paise | null;
+}
+
+/** The account the user marked as their emergency fund, or null. */
+export function useEmergencyFund() {
+  const userId = useUserId();
+
+  return useQuery({
+    // Under the balances key, so every ledger write refreshes it.
+    queryKey: [...queryKeys.balances(userId ?? 'anonymous'), 'emergency-fund'],
+    enabled: userId !== null,
+    queryFn: async (): Promise<EmergencyFund | null> => {
+      const { data, error } = await supabase
+        .from('financial_accounts')
+        .select('ledger_account_id, target')
+        .eq('designation', 'emergency_fund')
+        .maybeSingle();
+      if (error) throw new Error(error.message);
+      if (!data) return null;
+
+      const { data: bal, error: balError } = await supabase
+        .from('account_balances')
+        .select('name, natural_balance')
+        .eq('ledger_account_id', data.ledger_account_id)
+        .single();
+      if (balError) throw new Error(balError.message);
+
+      return {
+        accountId: data.ledger_account_id as string,
+        name: bal.name as string,
+        balance: Money.fromDatabase((bal.natural_balance ?? 0) as string | number),
+        target: data.target === null ? null : Money.fromDatabase(data.target as string | number),
+      };
+    },
+  });
+}
+
+/** Marks an account as the emergency fund with its target (set_emergency_fund). */
+export function useSetEmergencyFund() {
+  const client = useQueryClient();
+  const userId = useUserId();
+
+  return useMutation({
+    mutationFn: async (input: { accountId: string; target: Money.Paise | null }) => {
+      const { error } = await supabase.rpc('set_emergency_fund', {
+        p_ledger_account_id: input.accountId,
+        p_target: input.target,
+      });
+      if (error) throw new Error(error.message);
+    },
+    onSuccess: () => {
+      if (userId) void client.invalidateQueries({ queryKey: queryKeys.balances(userId) });
+    },
+  });
+}

@@ -10,5 +10,6 @@
 export * as Money from './money/index';
 export * as Postings from './postings/index';
 export * as Budgets from './budgets/index';
+export * as Goals from './goals/index';
 export type { Paise } from './money/paise';
 export type { Leg, TransactionInput, TransactionType } from './postings/types';

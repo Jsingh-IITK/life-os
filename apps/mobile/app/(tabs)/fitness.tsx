@@ -345,7 +345,10 @@ export default function FitnessScreen() {
 
       <Grid columns={2}>
         <Card style={styles.panel}>
-          <SectionHead title="Your week" />
+          <SectionHead
+            title="Your week"
+            trailing={<Button label="Edit week →" variant="ghost" size="small" onPress={() => router.push('/plan')} />}
+          />
           {summary.days.map((day, i) => {
             const wd = i + 1;
             const isToday = day.date === today;
