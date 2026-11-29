@@ -7,7 +7,7 @@
 
 [build]
   base = "/"
-  command = "corepack enable && pnpm install --frozen-lockfile && pnpm --filter @life-os/mobile exec expo export -p web --output-dir dist"
+  command = "corepack enable && pnpm install --frozen-lockfile && pnpm --filter @life-os/mobile exec expo export -p web --output-dir dist && node scripts/web-assets-for-hosting.mjs apps/mobile/dist"
   publish = "apps/mobile/dist"
 
 [build.environment]
