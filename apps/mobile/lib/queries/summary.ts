@@ -162,3 +162,40 @@ export function useCategorySpend(month: string) {
     },
   });
 }
+
+// ---------------------------------------------------------------------------
+// Net worth over time
+// ---------------------------------------------------------------------------
+
+export interface NetWorthPoint {
+  month: string;
+  netWorth: Money.Paise;
+}
+
+/**
+ * Month-end net worth for the last `months` months up to `month`, oldest
+ * first, from the net_worth_by_month view (derived from postings). Months
+ * before the first transaction are left out rather than shown as zero.
+ */
+export function useNetWorthTrend(month: string, months = 6) {
+  const userId = useUserId();
+
+  return useQuery({
+    // Under monthSummary, which every ledger write already invalidates.
+    queryKey: [...queryKeys.monthSummary(userId ?? 'anonymous'), 'net-worth', month, months],
+    enabled: userId !== null,
+    queryFn: async (): Promise<NetWorthPoint[]> => {
+      const { data, error } = await supabase
+        .from('net_worth_by_month')
+        .select('period_month, net_worth')
+        .gte('period_month', shiftMonth(month, -(months - 1)))
+        .lte('period_month', month)
+        .order('period_month');
+      if (error) throw new Error(error.message);
+      return (data ?? []).map((r) => ({
+        month: r.period_month as string,
+        netWorth: Money.fromDatabase(r.net_worth as string | number),
+      }));
+    },
+  });
+}

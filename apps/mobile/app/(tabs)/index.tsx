@@ -2,7 +2,7 @@ import { Budgets, Goals, Money } from '@life-os/finance-core';
 import { useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
-import { ColumnChart, DonutChart, RankedBars } from '@/components/charts';
+import { ColumnChart, DonutChart, RankedBars, Sparkline } from '@/components/charts';
 import { WeekStrip } from '@/components/fitness/WeekStrip';
 import {
   Button,
@@ -35,7 +35,7 @@ import {
   WEEKDAY_NAMES,
 } from '@/lib/queries/fitness';
 import { greetingFor, useProfile } from '@/lib/queries/profile';
-import { useCategorySpend, useMonthSummaries, useMonthSummary } from '@/lib/queries/summary';
+import { useCategorySpend, useMonthSummaries, useMonthSummary, useNetWorthTrend } from '@/lib/queries/summary';
 import { useTransactions } from '@/lib/queries/transactions';
 import { Consistency, Records } from '@life-os/fitness-core';
 
@@ -56,6 +56,7 @@ export default function HomeScreen() {
   const accounts = useHasChartOfAccounts();
   const summary = useMonthSummary(month);
   const trend = useMonthSummaries(month, 6);
+  const worthTrend = useNetWorthTrend(month, 6);
   const budget = useBudget(month);
   const week = useFitnessWeek(today);
   const plan = useTrainingPlan();
@@ -114,6 +115,18 @@ export default function HomeScreen() {
   // Goals: the user's own targets against what the ledger says.
   const savingsTarget = budget.data?.savingsTarget ?? null;
   const savings = savingsTarget === null ? null : Goals.progress(s.saved, savingsTarget);
+  // Month-end net worth, and its change since last month (finance-core maths).
+  const worthPoints = worthTrend.data ?? [];
+  const worthDelta =
+    worthPoints.length >= 2
+      ? Money.subtract(worthPoints[worthPoints.length - 1]!.netWorth, worthPoints[worthPoints.length - 2]!.netWorth)
+      : null;
+  const worthChange =
+    worthDelta === null
+      ? null
+      : Money.isZero(worthDelta)
+        ? 'No change since last month'
+        : `${Money.isPositive(worthDelta) ? '▲ +' : '▼ −'}${Money.formatINR(Money.abs(worthDelta))} since last month`;
   const hasSavingsAccount = (accounts.data ?? []).some((a) => a.countsAsSavings);
   const ef = fund.data ?? null;
   const efGoal = ef?.target != null ? Goals.progress(ef.balance, ef.target) : null;
@@ -397,6 +410,24 @@ export default function HomeScreen() {
 
         <Card style={styles.panel}>
           <SectionHead title="Goals" />
+          {(worthTrend.data?.length ?? 0) > 0 ? (
+            <View style={styles.worthRow} accessible accessibilityLabel={`Net worth ${Money.formatINR(worthTrend.data![worthTrend.data!.length - 1]!.netWorth)}`}>
+              <View style={styles.goal}>
+                <Text variant="secondary" style={styles.strong}>
+                  Net worth
+                </Text>
+                <Text variant="sectionHeading" tabular>
+                  {Money.formatINR(worthTrend.data![worthTrend.data!.length - 1]!.netWorth)}
+                </Text>
+                {worthChange ? (
+                  <Text variant="caption" color="textSecondary">
+                    {worthChange}
+                  </Text>
+                ) : null}
+              </View>
+              {worthTrend.data!.length >= 2 ? <Sparkline values={worthTrend.data!.map((p) => p.netWorth)} /> : null}
+            </View>
+          ) : null}
           <View style={styles.goal}>
             <View style={styles.goalHead}>
               <Text variant="secondary" style={styles.strong}>
@@ -515,6 +546,7 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
+  worthRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[3], flexWrap: 'wrap' },
   panel: { gap: space[3] },
   list: { gap: 0 },
   ringWrap: { alignItems: 'center', gap: space[1] },

@@ -20,7 +20,7 @@ import { space } from '@/design/tokens';
 import { amountTone, signedAmount, transactionMeta, transactionTitle } from '@/lib/format';
 import { netWorth, useAccountBalances, useHasChartOfAccounts, useOnboard, type AccountBalance } from '@/lib/queries/accounts';
 import { monthKey, useBudget } from '@/lib/queries/budgets';
-import { useCategorySpend, useMonthSummaries, useMonthSummary } from '@/lib/queries/summary';
+import { useCategorySpend, useMonthSummaries, useMonthSummary, useNetWorthTrend } from '@/lib/queries/summary';
 import { useTransactions } from '@/lib/queries/transactions';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -40,6 +40,7 @@ export default function FinanceScreen() {
   const balances = useAccountBalances();
   const summary = useMonthSummary(month);
   const trend = useMonthSummaries(month, 6);
+  const worthTrend = useNetWorthTrend(month, 6);
   const categories = useCategorySpend(month);
   const budget = useBudget(month);
   const transactions = useTransactions(5);
@@ -129,7 +130,13 @@ export default function FinanceScreen() {
                   .join(' · ')
           }
         />
-        <Metric label="Net worth" value={balances.isSuccess ? Money.formatINR(worth) : '—'} footnote="Assets minus liabilities" />
+        <Metric
+          label="Net worth"
+          value={balances.isSuccess ? Money.formatINR(worth) : '—'}
+          trend={(worthTrend.data ?? []).map((p) => p.netWorth)}
+          {...netWorthChange(worthTrend.data ?? [])}
+          footnote="Assets minus liabilities"
+        />
       </Grid>
 
       <Grid columns={2}>
@@ -236,6 +243,18 @@ export default function FinanceScreen() {
       </Grid>
     </Screen>
   );
+}
+
+/** Change in month-end net worth since last month, as a Metric delta. */
+function netWorthChange(points: readonly { netWorth: Money.Paise }[]) {
+  if (points.length < 2) return {};
+  const change = Money.subtract(points[points.length - 1]!.netWorth, points[points.length - 2]!.netWorth);
+  if (Money.isZero(change)) return { delta: 'no change this month', deltaTone: 'flat' as const };
+  const up = Money.isPositive(change);
+  return {
+    delta: `${up ? '▲ +' : '▼ −'}${Money.formatCompactINR(Money.abs(change))} this month`,
+    deltaTone: up ? ('up' as const) : ('down' as const),
+  };
 }
 
 function AccountRow({ account, last }: { account: AccountBalance; last: boolean }) {
