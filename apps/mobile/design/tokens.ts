@@ -184,6 +184,17 @@ export const fontFamily = {
   bold: 'Inter_700Bold',
 } as const;
 
+/**
+ * Heading cut per style (docs/design/VOLT_THEME.md §6). Body text is Inter in
+ * every style; Volt's headings (display, pageHeading, sectionHeading,
+ * cardHeading, metric) are Space Grotesk. Reached through the theme's `fonts`.
+ */
+export const headingFonts = {
+  warm: { heading: fontFamily.semibold },
+  volt: { heading: 'SpaceGrotesk_600SemiBold' },
+} as const;
+export type HeadingFonts = { heading: string };
+
 export const typography = {
   display: { fontSize: 32, lineHeight: 40, fontFamily: fontFamily.semibold },
   pageHeading: { fontSize: 26, lineHeight: 32, fontFamily: fontFamily.semibold },

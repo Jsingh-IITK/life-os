@@ -2,7 +2,7 @@ import { StyleSheet, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { Text } from '@/components/ui/Text';
-import { useColors, useLayout } from '@/design/theme';
+import { useLayout, useTheme } from '@/design/theme';
 import { radius, space, typography } from '@/design/tokens';
 
 export interface HeroCardProps {
@@ -22,7 +22,7 @@ export interface HeroCardProps {
  * short line, one key figure, one action.
  */
 export function HeroCard({ eyebrow, title, body, aside, children }: HeroCardProps) {
-  const colors = useColors();
+  const { colors, fonts } = useTheme();
   const { isMobile } = useLayout();
   // A gradient only when the palette asks for one; equal stops mean a flat
   // fill, which is exactly how Warm has always looked.
@@ -57,7 +57,7 @@ export function HeroCard({ eyebrow, title, body, aside, children }: HeroCardProp
               {eyebrow}
             </Text>
           ) : null}
-          <Text color="onHero" style={isMobile ? styles.titleMobile : styles.titleDesktop}>
+          <Text color="onHero" style={[isMobile ? styles.titleMobile : styles.titleDesktop, { fontFamily: fonts.heading }]}>
             {title}
           </Text>
           {body ? (

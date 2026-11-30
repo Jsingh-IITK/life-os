@@ -14,7 +14,9 @@ import {
   SIDEBAR_BREAKPOINT,
   breakpoint,
   elevation,
+  headingFonts,
   palettes,
+  type HeadingFonts,
   type ColorScheme,
   type Colors,
   type ThemeStyle,
@@ -39,6 +41,8 @@ interface ThemeValue {
   setStyle: (style: ThemeStyle) => void;
   /** Card shadow for this look, or null where cards rely on borders (dark, Android). */
   cardShadow: ViewStyle | null;
+  /** The heading font for this style; body text is always Inter. */
+  fonts: HeadingFonts;
 }
 
 const ThemeContext = createContext<ThemeValue | null>(null);
@@ -95,7 +99,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     scheme === 'light' && Platform.OS !== 'android' ? (style === 'volt' ? elevation.cardVolt : elevation.card) : null;
 
   const value = useMemo<ThemeValue>(
-    () => ({ mode, scheme, colors: palettes[style][scheme], setMode, style, setStyle, cardShadow }),
+    () => ({ mode, scheme, colors: palettes[style][scheme], setMode, style, setStyle, cardShadow, fonts: headingFonts[style] }),
     [mode, scheme, setMode, style, setStyle, cardShadow],
   );
 
