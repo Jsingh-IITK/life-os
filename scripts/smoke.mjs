@@ -622,6 +622,16 @@ try {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.waitForTimeout(500);
 
+  // A second device, signed in now. Signing out below ends every session for
+  // this user (Supabase's default global sign-out), so this one goes stale.
+  const otherDevice = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const other = await otherDevice.newPage();
+  await other.goto(`${BASE}/sign-in`);
+  await other.getByRole('textbox', { name: 'Email' }).fill(EMAIL);
+  await other.getByRole('textbox', { name: 'Password' }).fill(PASSWORD);
+  await other.getByRole('button', { name: 'Sign in' }).click();
+  await other.waitForURL((u) => !u.pathname.includes('/sign-in'), { timeout: 15000 }).catch(() => {});
+
   // --- sign out ------------------------------------------------------------
   // Click through rather than page.goto: a full reload restarts session
   // restoration, and the button is not mounted until that finishes.
@@ -634,6 +644,13 @@ try {
   // changes make the re-render time variable.
   await page.waitForURL('**/sign-in', { timeout: 10000 }).catch(() => {});
   record('sign-out returns to sign-in', page.url().includes('/sign-in'), page.url());
+
+  // The other device still holds a session the server has ended. It must not
+  // keep looking signed in while every request fails (seen on 2026-11-29).
+  await other.reload();
+  await other.waitForURL('**/sign-in', { timeout: 15000 }).catch(() => {});
+  record('a session ended elsewhere returns to sign-in', other.url().includes('/sign-in'), other.url());
+  await otherDevice.close();
 
   // --- noise ---------------------------------------------------------------
   const realErrors = consoleErrors.filter(

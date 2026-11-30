@@ -1,4 +1,4 @@
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { Sparkline } from '@/components/charts/Sparkline';
 import { Card } from '@/components/ui/Card';
@@ -47,8 +47,14 @@ export function Metric({ label, value, delta, deltaTone = 'flat', estimate, foot
       </View>
 
       <View style={styles.valueRow}>
-        {/* The figure wins: never truncated; the sparkline wraps below it when narrow. */}
-        <Text variant="metric" tabular style={styles.value}>
+        {/* The figure wins: never truncated, never split across lines. On a
+            phone it shrinks to fit one line (₹1,30,000 broke as "₹1,30,0 / 00");
+            the web has no fit-to-width, and its columns are wide enough. */}
+        <Text
+          variant="metric"
+          tabular
+          style={[styles.value, NATIVE ? styles.valueNative : null]}
+          {...(NATIVE ? { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.55 } : null)}>
           {value}
         </Text>
         {trend && trend.length >= 2 ? <Sparkline values={trend} /> : null}
@@ -63,7 +69,7 @@ export function Metric({ label, value, delta, deltaTone = 'flat', estimate, foot
       ) : null}
 
       {footnote ? (
-        <Text variant="caption" color="textSecondary" numberOfLines={1}>
+        <Text variant="caption" color="textSecondary" numberOfLines={2}>
           {footnote}
         </Text>
       ) : null}
@@ -71,10 +77,13 @@ export function Metric({ label, value, delta, deltaTone = 'flat', estimate, foot
   );
 }
 
+const NATIVE = Platform.OS !== 'web';
+
 const styles = StyleSheet.create({
   card: { gap: space[1], minWidth: 0 },
   labelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: space[2] },
   valueRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: space[2] },
   value: { flexShrink: 0 },
+  valueNative: { flexShrink: 1, maxWidth: '100%' },
   pill: { alignSelf: 'flex-start', borderRadius: 999, paddingVertical: 2, paddingHorizontal: space[2] },
 });

@@ -20,6 +20,7 @@ import {
   SectionHead,
   Text,
 } from '@/components/ui';
+import { useColors } from '@/design/theme';
 import { fontFamily, space } from '@/design/tokens';
 import { amountTone, signedAmount, transactionMeta, transactionTitle } from '@/lib/format';
 import { useEmergencyFund, useHasChartOfAccounts } from '@/lib/queries/accounts';
@@ -48,6 +49,7 @@ const compact = (paise: number) => Money.formatCompactINR(Money.paise(Math.round
  */
 export default function HomeScreen() {
   const router = useRouter();
+  const colors = useColors();
   const month = monthKey();
   const today = localDateISO();
   const profile = useProfile();
@@ -225,7 +227,14 @@ export default function HomeScreen() {
           ) : undefined
         }>
         {todayAction}
-        <Button pill variant="secondary" label="Add expense" onPress={() => router.push('/transaction/new')} />
+        <Button
+          pill
+          variant="secondary"
+          label="Add expense"
+          onPress={() => router.push('/transaction/new')}
+          // On the tinted hero a transparent outline vanishes in dark mode.
+          style={{ backgroundColor: colors.surfacePrimary }}
+        />
       </HeroCard>
 
       <Grid columns={4}>
