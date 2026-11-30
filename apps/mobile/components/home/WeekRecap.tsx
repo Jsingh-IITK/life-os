@@ -6,8 +6,8 @@ import { StyleSheet, View } from 'react-native';
 
 import { Button, Card, Grid, SectionHead, Text } from '@/components/ui';
 import { space } from '@/design/tokens';
-import { kg, shortDay, volumeLabel } from '@/lib/fitness-format';
-import { localDateISO, useBodyweight, useFitnessWeek, useTrainingOverview } from '@/lib/queries/fitness';
+import { kg, shortDay } from '@/lib/fitness-format';
+import { localDateISO, useBodyweight, useFitnessWeek } from '@/lib/queries/fitness';
 import { useWeekSpend } from '@/lib/queries/summary';
 
 const KEY = (weekStart: string) => `recap-dismissed-${weekStart}`;
@@ -32,15 +32,11 @@ export function WeekRecap() {
 
   const spend = useWeekSpend(lastWeek);
   const week = useFitnessWeek(lastWeek);
-  const overview = useTrainingOverview(3);
   const weight = useBodyweight(3);
 
   if (weekday > 3 || dismissed !== false) return null;
 
   const s = week.data?.summary;
-  const vols = overview.data?.weeklyVolume ?? [];
-  const volLast = vols.find((v) => v.weekStart === lastWeek)?.volume ?? null;
-  const volBefore = vols.find((v) => v.weekStart === Consistency.addDays(lastWeek, -7))?.volume ?? null;
   const weights = Progress.weeklyBodyweight(weight.data ?? [], today, 3);
   const wLast = weights.find((w) => w.weekStart === lastWeek)?.weight ?? null;
   const wBefore = weights.find((w) => w.weekStart === Consistency.addDays(lastWeek, -7))?.weight ?? null;
@@ -61,18 +57,6 @@ export function WeekRecap() {
       label: 'Workouts',
       value: `${s.done} / ${s.planned}`,
       change: s.missed > 0 ? `${s.missed} missed` : s.done >= s.planned ? '✓ every session' : undefined,
-    });
-  }
-  if (volLast !== null && volLast > 0) {
-    stats.push({
-      label: 'Volume',
-      value: volumeLabel(volLast),
-      change:
-        volBefore === null || volBefore === 0
-          ? undefined
-          : volLast === volBefore
-            ? 'same as the week before'
-            : `${volLast > volBefore ? '▲' : '▼'} ${volumeLabel(Math.abs(volLast - volBefore))}`,
     });
   }
   if (wLast !== null) {
