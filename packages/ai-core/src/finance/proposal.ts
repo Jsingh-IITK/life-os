@@ -109,5 +109,7 @@ export const FINANCE_SYSTEM_INSTRUCTION = [
   'Use only the category, income source and account names you are given.',
   'Moving money between the user\'s own accounts is a transfer, not spending. Paying a credit card bill is a card payment.',
   'Putting money into savings ("50k to savings", "saved 20000") is a transfer to a savings account, never an expense.',
+  'A transfer needs two of the user\'s own accounts. Money sent to a person or shop is an expense, paid from the account named.',
+  'A refund, cashback or money back is never income: set intent to "unsupported".',
   'If the message is not about money, set intent to "unsupported" and every other field to null.',
 ].join(' ');

@@ -94,7 +94,7 @@ interface Mention {
  * Each word belongs to the best-matching account, so "sbi credit card"
  * names the card, not "SBI Emergency fund"; a true tie names neither.
  */
-function mentionedAccounts(text: string, accounts: readonly string[]): Mention[] {
+function mentionedAccounts(text: string, accounts: readonly string[], ambiguous: Mention[] = []): Mention[] {
   const words = [...text.toLowerCase().matchAll(/[a-z0-9-]+/g)].map((m) => ({ w: m[0], at: m.index! }));
   const scored = accounts
     .map((name) => {
@@ -117,9 +117,25 @@ function mentionedAccounts(text: string, accounts: readonly string[]): Mention[]
         o.hits.some((h) => free.some((f) => f.at === h.at)),
     );
     for (const h of free) claimed.add(h.at);
-    if (!tied) result.push({ name: s.name, at: Math.min(...free.map((h) => h.at)) });
+    const mention = { name: s.name, at: Math.min(...free.map((h) => h.at)) };
+    if (tied) ambiguous.push(mention);
+    else result.push(mention);
   }
   return result.sort((a, b) => a.at - b.at);
+}
+
+/** The text with each mentioned account's run of name words blanked out. */
+function withoutAccountNames(text: string, mentions: readonly Mention[]): string {
+  const words = [...text.matchAll(/[a-z0-9-]+/gi)].map((m) => ({ w: m[0].toLowerCase(), at: m.index! }));
+  const blank = new Set<number>();
+  for (const m of mentions) {
+    const own = new Set([...tokensOf(m.name), ...m.name.toLowerCase().split(/[\s/&-]+/)]);
+    for (const word of words.filter((x) => x.at >= m.at)) {
+      if (!own.has(word.w)) break;
+      blank.add(word.at);
+    }
+  }
+  return text.replace(/[a-z0-9-]+/gi, (w, at: number) => (blank.has(at) ? ' ' : w));
 }
 
 /** Splits mentioned accounts into source and destination, English or Hinglish. */
@@ -177,11 +193,17 @@ const EMPTY: FinanceProposal = {
   to_account: null,
 };
 
+/** "refund", "cashback", "money back": money returned, never income (F-47). */
+export function isRefundMessage(text: string): boolean {
+  return /\b(?:refund(?:ed|s)?|cash\s?back|money\s+back|paise\s+wapas)\b/i.test(text);
+}
+
 export function stubFinanceProposal(text: string, vocabulary: ProposalVocabulary): FinanceProposal {
   const amount = AMOUNT.exec(text);
   if (!amount) return EMPTY;
-  // A refund reverses an earlier expense; not handled by message yet.
-  if (/\brefund(?:ed)?\b/i.test(text)) return EMPTY;
+  // F-47: a refund reverses an earlier expense; never income. Not read by
+  // message yet, so the app asks about it instead.
+  if (isRefundMessage(text)) return EMPTY;
 
   const common = {
     amount_text: amount[0].trim(),
@@ -189,7 +211,8 @@ export function stubFinanceProposal(text: string, vocabulary: ProposalVocabulary
   };
   const paymentMethod = PAYMENT.find(([re]) => re.test(text))?.[1] ?? null;
   const accountNames = vocabulary.accounts;
-  const mentions = mentionedAccounts(text, accountNames);
+  const ambiguous: Mention[] = [];
+  const mentions = mentionedAccounts(text, accountNames, ambiguous);
   const isCard = (name: string) => /\bcard\b/i.test(name);
   const cardMention = mentions.find((m) => isCard(m.name));
   const assetMentions = mentions.filter((m) => !isCard(m.name));
@@ -221,15 +244,19 @@ export function stubFinanceProposal(text: string, vocabulary: ProposalVocabulary
     return { ...EMPTY, ...common, intent: 'record_transfer', from_account: from, to_account: to };
   }
 
-  // Moving money: a transfer word and one of the user's own bank or cash
-  // accounts, or two of them named together ("canara se EF mein").
-  // "sent 500 to Ramesh" names no account, so it is spending.
-  if ((TRANSFER.test(text) && assetMentions.length > 0) || assetMentions.length >= 2) {
+  // F-47: moving money needs two of the user's own accounts ("canara se EF
+  // mein"). A second one named too vaguely to pick ("to sbi") still counts;
+  // the user picks it. "Sent 500 to Rahul from ICICI" is spending from ICICI.
+  const vagueAssets = ambiguous.filter((m) => !isCard(m.name));
+  if (assetMentions.length >= 2 || (TRANSFER.test(text) && assetMentions.length === 1 && vagueAssets.length > 0)) {
     const { from, to } = direction(text, assetMentions);
     return { ...EMPTY, ...common, intent: 'record_transfer', from_account: from, to_account: to };
   }
 
-  if (INCOME.test(text) || (SALARY.test(text) && !PAID_STAFF.test(text))) {
+  // Words inside a named account ("ICICI Salary account") are not cues, but
+  // the same word elsewhere is ("salary 1.2L in ICICI Salary account").
+  const cueText = withoutAccountNames(text, mentions);
+  if (INCOME.test(cueText) || (SALARY.test(cueText) && !PAID_STAFF.test(cueText))) {
     const source = findByCue(text, vocabulary.incomeSources, INCOME_CUES);
     const payer = /\bfrom\s+([A-Z][\w.&-]*)/.exec(text)?.[1] ?? null;
     const payerIsAccount = payer !== null && tokensOf(accountNames.join(' ')).includes(payer.toLowerCase());
@@ -249,6 +276,8 @@ export function stubFinanceProposal(text: string, vocabulary: ProposalVocabulary
     ...common,
     intent: 'record_expense',
     payment_method: paymentMethod,
+    // F-49: a named card or account pays.
+    from_account: cardMention?.name ?? assetMentions[0]?.name ?? null,
     merchant: MERCHANTS.find((m) => new RegExp(`\\b${m}\\b`, 'i').test(text)) ?? null,
     category: category?.name ?? null,
     description: category && category.cue !== category.name ? category.cue.toLowerCase() : null,

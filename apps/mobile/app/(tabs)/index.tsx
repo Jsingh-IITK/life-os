@@ -1,4 +1,4 @@
-import { Goals, Money } from '@life-os/finance-core';
+import { Budgets, Goals, Money } from '@life-os/finance-core';
 import { useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
@@ -24,7 +24,7 @@ import {
 import { useColors, useLayout } from '@/design/theme';
 import { fontFamily, space } from '@/design/tokens';
 import { amountTone, signedAmount, transactionMeta, transactionTitle } from '@/lib/format';
-import { useEmergencyFund, useHasChartOfAccounts } from '@/lib/queries/accounts';
+import { cardsToPay, useAccountBalances, useEmergencyFund, useHasChartOfAccounts } from '@/lib/queries/accounts';
 import { monthKey, useBudget } from '@/lib/queries/budgets';
 import { ACTIVITY_LABELS, dayLabel, recordText } from '@/lib/fitness-format';
 import {
@@ -38,7 +38,7 @@ import {
   WEEKDAY_NAMES,
 } from '@/lib/queries/fitness';
 import { greetingFor, useProfile } from '@/lib/queries/profile';
-import { useCategorySpend, useMonthSummaries, useMonthSummary, useNetWorthTrend } from '@/lib/queries/summary';
+import { shiftMonth, useCategorySpend, useMonthSummaries, useMonthSummary, useNetWorthTrend } from '@/lib/queries/summary';
 import { useTransactions } from '@/lib/queries/transactions';
 import { Consistency, Records } from '@life-os/fitness-core';
 
@@ -60,6 +60,8 @@ export default function HomeScreen() {
   const accounts = useHasChartOfAccounts();
   const summary = useMonthSummary(month);
   const trend = useMonthSummaries(month, 6);
+  // F-39: months covered averages the last 6 completed months, never this one.
+  const completed = useMonthSummaries(shiftMonth(month, -1), 6);
   const worthTrend = useNetWorthTrend(month, 6);
   const budget = useBudget(month);
   const week = useFitnessWeek(today);
@@ -71,6 +73,8 @@ export default function HomeScreen() {
   const streak = useTrainingStreak(12);
   const start = useStartSession();
   const fund = useEmergencyFund();
+  const balances = useAccountBalances();
+  const owed = balances.data ? cardsToPay(balances.data) : null;
 
   // Never any part of the email address: a display name, or no name at all.
   const title = greetingFor(profile.data?.displayName);
@@ -139,7 +143,7 @@ export default function HomeScreen() {
   const covered = ef
     ? Goals.monthsCovered(
         ef.balance,
-        months.map((m) => m.expenses),
+        (completed.data ?? []).map((m) => m.expenses),
       )
     : null;
 
@@ -187,6 +191,10 @@ export default function HomeScreen() {
       ? Money.compare(b.totalActual, b.totalPlanned) > 0
         ? `${Money.formatINR(Money.subtract(b.totalActual, b.totalPlanned))} over this month's plan`
         : `${Money.formatINR(Money.subtract(b.totalPlanned, b.totalActual))} left of your ${Money.formatCompactINR(b.totalPlanned)} plan`
+      : null,
+    // F-32: spending the plan doesn't cover, so the line never flatters.
+    hasBudget && b && Money.isPositive(Budgets.outsidePlan(s.expenses, b))
+      ? `+ ${Money.formatINR(Budgets.outsidePlan(s.expenses, b))} outside it`
       : null,
     w && w.planned > 0
       ? w.remaining > 0
@@ -438,6 +446,10 @@ export default function HomeScreen() {
                     {worthChange}
                   </Text>
                 ) : null}
+                <Text variant="caption" color="textSecondary">
+                  Savings accounts only
+                  {owed !== null && Money.isPositive(owed) ? ` · Cards to pay: ${Money.formatINR(owed)}` : ''}
+                </Text>
               </View>
               {worthTrend.data!.length >= 2 ? <Sparkline values={worthTrend.data!.map((p) => p.netWorth)} /> : null}
             </View>

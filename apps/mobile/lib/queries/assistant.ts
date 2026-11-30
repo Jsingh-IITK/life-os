@@ -41,6 +41,8 @@ interface FunctionReply {
 const ROUTE_MESSAGES: Record<string, string> = {
   fitness: 'Logging workouts by message is not built yet. Use the Fitness tab for now.',
   mixed: 'That mentions both money and training. Send them as two messages.',
+  refund:
+    "That sounds like a refund. It's money back, not income, so it lowers that category's spending. Refunds can't be recorded by message yet: open the original expense and lower its amount, or tell me what the money was for.",
   unclear:
     'I can record money spent, received or moved, for example "lunch 250 upi", "salary 1.25 lakh credited" or "moved 10k to emergency fund".',
 };
@@ -65,6 +67,25 @@ const classOf = (leg: RawLeg) => {
   const la = Array.isArray(leg.ledger_accounts) ? leg.ledger_accounts[0] : leg.ledger_accounts;
   return la?.account_class;
 };
+
+/**
+ * Where income usually lands (F-40): the account with the most income
+ * entries, the most recent winning a tie. Mirrors public.main_income_account.
+ */
+export function mainIncomeAccount(incomes: readonly FinanceAssistant.PastIncome[]): string | null {
+  const tally = new Map<string, { count: number; latest: string }>();
+  for (const i of incomes) {
+    const t = tally.get(i.accountId) ?? { count: 0, latest: '' };
+    tally.set(i.accountId, { count: t.count + 1, latest: i.date > t.latest ? i.date : t.latest });
+  }
+  let best: [string, { count: number; latest: string }] | null = null;
+  for (const entry of tally) {
+    if (!best || entry[1].count > best[1].count || (entry[1].count === best[1].count && entry[1].latest > best[1].latest)) {
+      best = entry;
+    }
+  }
+  return best?.[0] ?? null;
+}
 
 /**
  * The user's recent expenses and income: what they were and where they were
@@ -218,7 +239,7 @@ export function useAssistantPropose(context: AssistantContext) {
 
       if (!result.ok) {
         return result.reason === 'unsupported'
-          ? { kind: 'unsupported', detail: ROUTE_MESSAGES.unclear! }
+          ? { kind: 'unsupported', detail: FinanceAssistant.isRefundMessage(trimmed) ? ROUTE_MESSAGES.refund! : ROUTE_MESSAGES.unclear! }
           : { kind: 'invalid', engine, detail: result.detail };
       }
 
@@ -229,6 +250,7 @@ export function useAssistantPropose(context: AssistantContext) {
         incomes: context.history.incomes,
         accounts: context.accounts,
         recentCardId: context.history.recentCardId,
+        incomeAccountId: mainIncomeAccount(context.history.incomes),
       });
 
       return {

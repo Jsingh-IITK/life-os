@@ -57,6 +57,7 @@ const WHY: Record<string, string> = {
   'account:only_card': 'Your only card.',
   'account:history': 'Where this kind of income landed before.',
   'account:proposal': 'Account from what you wrote.',
+  'account:income_account': 'Where your income usually lands.',
 };
 
 const WARNING_TEXT: Record<FinanceAssistant.DraftWarning, string> = {

@@ -20,7 +20,7 @@ import {
 } from '@/components/ui';
 import { space } from '@/design/tokens';
 import { amountTone, signedAmount, transactionMeta, transactionTitle } from '@/lib/format';
-import { useAccountBalances, useHasChartOfAccounts, useOnboard, type AccountBalance } from '@/lib/queries/accounts';
+import { cardsToPay, useAccountBalances, useHasChartOfAccounts, useOnboard, type AccountBalance } from '@/lib/queries/accounts';
 import { monthKey, useBudget } from '@/lib/queries/budgets';
 import { useCategorySpend, useMonthSummaries, useMonthSummary, useNetWorthTrend } from '@/lib/queries/summary';
 import { useTransactions } from '@/lib/queries/transactions';
@@ -134,7 +134,7 @@ export default function FinanceScreen() {
         <Metric label={`Left ${when}`} value={s ? Money.formatINR(s.leftOver) : '—'} footnote="Income − spent − saved" />
         <Metric
           label={isCurrent ? 'Net worth' : `Net worth, end of ${monthLabel(month)}`}
-          // From net_worth_by_month: accounts marked ✓ Savings minus debts. The
+          // From net_worth_by_month: accounts marked ✓ Savings. The
           // salary and spending accounts are never part of it.
           value={
             worthTrend.isSuccess
@@ -143,7 +143,12 @@ export default function FinanceScreen() {
           }
           trend={(worthTrend.data ?? []).map((p) => p.netWorth)}
           {...netWorthChange(worthTrend.data ?? [], when)}
-          footnote="Savings & investments minus debts"
+          // F-41: savings only; what's owed on cards sits beside it, never hidden.
+          footnote={
+            balances.data && Money.isPositive(cardsToPay(balances.data))
+              ? `Savings only · Cards to pay ${Money.formatINR(cardsToPay(balances.data))}`
+              : 'Savings accounts only'
+          }
         />
       </Grid>
 

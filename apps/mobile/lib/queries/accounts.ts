@@ -81,7 +81,17 @@ export function useAccountBalances() {
 }
 
 // Net worth is not computed here: it comes from the net_worth_by_month view
-// (accounts marked ✓ Savings minus debts), so every screen shows one figure.
+// (accounts marked ✓ Savings only), so every screen shows one figure.
+
+/**
+ * What is owed on cards and loans right now (F-41: shown beside net worth,
+ * never hidden, never part of it). Overpaid cards don't reduce it.
+ */
+export function cardsToPay(balances: readonly AccountBalance[]): Money.Paise {
+  return balances
+    .filter((b) => b.accountClass === 'LIABILITY' && Money.isPositive(b.balance))
+    .reduce((sum, b) => Money.add(sum, b.balance), Money.paise(0));
+}
 
 export interface OnboardOptions {
   bankName?: string;

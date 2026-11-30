@@ -22,7 +22,7 @@ import type {
 } from './validate';
 
 export type CategorySource = 'history' | 'proposal' | 'fallback';
-export type AccountSource = 'default' | 'recent_card' | 'only_card' | 'history' | 'proposal';
+export type AccountSource = 'default' | 'recent_card' | 'only_card' | 'history' | 'proposal' | 'income_account';
 export type SourceSource = 'proposal' | 'history' | 'only_one';
 
 export interface PastExpense {
@@ -82,6 +82,8 @@ export interface CompletionContext {
   readonly accounts: readonly AccountRef[];
   /** Card used most recently for a purchase, if any. */
   readonly recentCardId: string | null;
+  /** The account income usually lands in (F-40), if known. */
+  readonly incomeAccountId?: string | null;
 }
 
 /** Names that mean "everything else", best first. */
@@ -153,7 +155,11 @@ function completeExpense(draft: ExpenseDraft, ctx: CompletionContext): Completed
   const cards = ctx.accounts.filter((a) => a.kind === 'card');
   let accountId: string | null = null;
   let accountSource: AccountSource | null = null;
-  if (draft.paymentMethod === 'credit_card') {
+  if (draft.accountId && ctx.accounts.some((a) => a.id === draft.accountId)) {
+    // F-49: the account or card named in the message.
+    accountId = draft.accountId;
+    accountSource = 'proposal';
+  } else if (draft.paymentMethod === 'credit_card') {
     // The user said card. Use the card they use; with one card, that one.
     if (ctx.recentCardId && cards.some((c) => c.id === ctx.recentCardId)) {
       accountId = ctx.recentCardId;
@@ -224,6 +230,11 @@ function completeIncome(draft: IncomeDraft, ctx: CompletionContext): CompletedIn
 
 function completeTransfer(draft: TransferDraft, ctx: CompletionContext): CompletedTransferDraft {
   if (draft.fromAccountId) return { ...draft, fromSource: 'proposal' };
+  // F-40: unnamed, money comes from where income lands, else the default.
+  const income = ctx.incomeAccountId;
+  if (income && income !== draft.toAccountId && ctx.accounts.some((a) => a.id === income && a.kind === 'asset')) {
+    return { ...draft, fromAccountId: income, fromSource: 'income_account' };
+  }
   const from = defaultAsset(ctx.accounts, draft.toAccountId);
   return { ...draft, fromAccountId: from, fromSource: from ? 'default' : null };
 }

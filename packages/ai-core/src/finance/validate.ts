@@ -47,6 +47,8 @@ export interface ExpenseDraft extends BaseDraft {
   readonly kind: 'expense';
   readonly categoryId: string | null;
   readonly categoryName: string | null;
+  /** The account or card named in the message, if any (F-49). */
+  readonly accountId?: string | null;
   /** Fields the user must supply before this can be saved. */
   readonly missing: readonly 'category'[];
 }
@@ -205,6 +207,7 @@ export function validateFinanceProposal(raw: unknown, context: ValidationContext
           kind,
           categoryId: category?.id ?? null,
           categoryName: category?.name ?? null,
+          accountId: accountFor(p.from_account, 'any'),
           missing: category ? [] : ['category'],
         },
       };

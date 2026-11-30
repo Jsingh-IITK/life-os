@@ -540,6 +540,7 @@ try {
 
     record('finance shows what is left: income − spent − saved', (await page.getByText('Left this month', { exact: true }).count()) === 1 &&
       (await page.getByText('Income − spent − saved', { exact: true }).count()) >= 1);
+    record('net worth says it counts savings only (F-41)', (await page.getByText(/^Savings (only|accounts only)/).filter({ visible: true }).count()) >= 1);
     // ‹ › step through past months; › stops at the current month.
     const next = page.getByLabel(/^Next month/);
     record('finance cannot step past the current month', (await next.getAttribute('aria-disabled')) === 'true' || (await next.isDisabled()));

@@ -25,6 +25,7 @@ import {
   useRenameAccount,
   usePaymentAccounts,
   useHasChartOfAccounts,
+  useEmergencyFund,
   useSetCountsAsSavings,
   useSetDefaultAccount,
   useSetOpeningBalance,
@@ -62,6 +63,7 @@ export default function AccountsScreen() {
   const setDefault = useSetDefaultAccount();
   const chart = useHasChartOfAccounts();
   const setSavings = useSetCountsAsSavings();
+  const fund = useEmergencyFund();
   const savingsById = new Map((chart.data ?? []).map((a) => [a.id, a.countsAsSavings ?? false]));
   const paymentById = new Map((payment.data ?? []).map((p) => [p.id, p]));
 
@@ -122,6 +124,12 @@ export default function AccountsScreen() {
           {setDefault.error.message}
         </Text>
       ) : null}
+      {/* The database explains refusals in plain words (F-11, F-12). */}
+      {setSavings.isError ? (
+        <Text variant="caption" color="danger">
+          {setSavings.error.message}
+        </Text>
+      ) : null}
 
       {groups.map((cls) => {
         const inGroup = rows.filter((r) => r.accountClass === cls);
@@ -132,7 +140,7 @@ export default function AccountsScreen() {
               title={CLASS_LABEL[cls]}
               subtitle={
                 cls === 'ASSET'
-                  ? 'Accounts marked ✓ Savings make up your net worth, and money moved into them counts as saved.'
+                  ? 'Net worth is the accounts marked ✓ Savings, and money moved into them counts as saved. Your salary and default accounts are day-to-day money.'
                   : undefined
               }
             />
@@ -156,7 +164,14 @@ export default function AccountsScreen() {
                 }
                 balanceError={openingBalance.isError ? openingBalance.error.message : null}
                 // Assets only: money moved into a savings account counts as saved.
-                isSavings={account.accountClass === 'ASSET' ? (savingsById.get(account.id) ?? false) : undefined}
+                // The default account is day-to-day money, so it gets no switch (F-11).
+                isSavings={
+                  account.accountClass === 'ASSET' && !(paymentById.get(account.id)?.isDefault ?? false)
+                    ? (savingsById.get(account.id) ?? false)
+                    : undefined
+                }
+                // F-12: the emergency fund always counts as savings.
+                savingsLocked={fund.data?.accountId === account.id}
                 onToggleSavings={() =>
                   setSavings.mutate({ id: account.id, value: !(savingsById.get(account.id) ?? false) })
                 }
@@ -180,6 +195,7 @@ function AccountRow({
   onOpeningBalance,
   balanceError,
   isSavings,
+  savingsLocked = false,
   onToggleSavings,
   togglingSavings,
 }: {
@@ -193,6 +209,7 @@ function AccountRow({
   balanceError: string | null;
   /** Undefined when the account cannot hold savings. */
   isSavings?: boolean;
+  savingsLocked?: boolean;
   onToggleSavings: () => void;
   togglingSavings: boolean;
 }) {
@@ -221,14 +238,17 @@ function AccountRow({
           {isDefault ? <Badge label="✓ Default" tone="brand" /> : null}
           {isSavings !== undefined ? (
             <Button
-              label={isSavings ? '✓ Savings' : 'Count as savings'}
+              label={savingsLocked ? '✓ Savings (emergency fund)' : isSavings ? '✓ Savings' : 'Count as savings'}
               variant={isSavings ? 'secondary' : 'ghost'}
               size="small"
               loading={togglingSavings}
+              disabled={savingsLocked}
               accessibilityLabel={
-                isSavings
-                  ? `Stop counting ${account.name} as savings`
-                  : `Count money moved into ${account.name} as savings`
+                savingsLocked
+                  ? `${account.name} is your emergency fund, so it always counts as savings`
+                  : isSavings
+                    ? `Stop counting ${account.name} as savings`
+                    : `Count money moved into ${account.name} as savings`
               }
               onPress={onToggleSavings}
             />

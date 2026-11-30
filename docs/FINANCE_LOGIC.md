@@ -1,299 +1,287 @@
-# Finance logic: every rule the app uses
+# Life OS: finance rules v2
 
-**Written:** 30 November 2026, against commit `d02b85f` on `dev`.
+**1 December 2026.** This replaces the 30 November rules (commit `d02b85f`). It is Jyoti's v2 text, built into the app on 1 December.
+Where the build needed a decision Jyoti hadn't made yet, the rule says **"Decided while you slept"**, with the reason. Change any of those by rule number.
 
-**How to use this file:** each rule has a number. Tick **Approve**, or write what should change. Nothing here changes until you say so. Amounts are in rupees; the app stores everything internally as whole paise (₹1 = 100 paise), so there is never a rounding error.
+## Read this first
 
-**Status of prod:** rules F-41 to F-44 (net worth over time) are built on dev but not yet released to prod.
+Net worth counts only your savings. Your salary account and your cards are day-to-day money and stay out of it, so spending and paying card bills never move it.
 
----
+### The three ideas everything rests on
+
+1. **Spending happens once, when you buy.** Paying a card bill is never spending. It settles a debt you already counted.
+2. **Moving your own money is never income or spending.** Salary to EF, ICICI to Canara, paying a card: none of it is earned or spent.
+3. **Your money sits in two buckets.**
+   - **Day-to-day money:** the salary account, Canara, cash and cards.
+   - **Savings:** every ✓ Savings account, including EF, MF, stocks and EPF.
+
+   Net worth is the savings bucket. It moves only when money crosses between the buckets, or grows inside savings.
+
+### What changed from v1
+
+| Rule | v1 | v2 |
+|---|---|---|
+| F-41 Net worth | ✓ Savings accounts − card debt | ✓ Savings accounts only. The salary account and cards are left out; card dues are shown beside it |
+| F-42 What moves net worth | Card purchases moved it down; bill payments moved it up | Card purchases and bill payments never move it |
+| F-44 Monthly change | Swung with card billing dates | Equals Saved this month + gains kept in savings + any opening balance set that month |
+| F-16 / F-17 examples | Mixed signs (they looked as if they didn't add to zero) | Each side is shown with its effect in words |
+| F-18 Unitemised bills | Could be used for debt from before tracking | Only for spending inside a tracked month, dated in that month |
+| F-34 Saved | Silent on income landing in a savings account, and on gains | Income landing in savings counts as saved. Gains kept in savings don't |
+| F-36 Left | Called "free to use" | Called **Left** (income − spent − saved), shown as its own tile |
+| F-39 Months covered | Could include the half-done current month | Completed months only |
+| F-40 Savings moves | Paid from the default account (Canara) | Paid from the account your salary lands in |
+| F-47 Reading messages | "Sent 500 from ICICI" became a transfer; "received refund" became income | A transfer needs two of your accounts; refunds get a reply, never income |
+| F-12 Emergency fund | Could be outside ✓ Savings | Always marked ✓ Savings |
+| F-11 Day-to-day accounts | Advice only | Enforced: the default account and the salary account can't be ✓ Savings |
+| F-31 ₹0 limit | Showed a % that can't exist | Shows "Over by ₹X" |
 
 ## A. Money basics
 
-**F-01. Whole paise only.** Every amount is stored and calculated in whole paise, never decimals. ₹0.10 + ₹0.20 is exactly ₹0.30.
-- [ ] Approve  - [ ] Change: ____
+**F-01.** Amounts are stored in whole paise. ₹1 = 100 paise, so adding amounts is always exact. Percentages and ratios (F-26, F-35, F-39) are rounded, and each rule says how.
 
-**F-02. Reading amounts you type.** "300" = ₹300; "1,250.75" = ₹1,250.75; "1.5k" = ₹1,500; "1.25 lakh" or "1.25L" = ₹1,25,000; "2 cr" = ₹2,00,00,000. Anything unclear (e.g. "12.345") is refused and you're asked, never guessed.
-- [ ] Approve  - [ ] Change: ____
+**F-02. Reading amounts you type.**
+- "300" = ₹300.
+- "1,250.75" = ₹1,250.75.
+- "1.5k" = ₹1,500.
+- "1.25 lakh" or "1.25L" = ₹1,25,000.
+- "2 cr" = ₹2,00,00,000.
 
-**F-03. Showing amounts.** Full figures use Indian grouping: ₹1,24,057. Charts and tight spaces use short forms: ₹53.3K, ₹1.25L, ₹1.5Cr. Short forms are for looking only, never for checking totals.
-- [ ] Approve  - [ ] Change: ____
+Anything unclear, like "12.345", is refused and you're asked.
 
-**F-04. Dates are your local day (India).** A transaction belongs to the calendar day you pick, not to a UTC time. Spending at 1 a.m. on the 1st counts in the new month.
-- [ ] Approve  - [ ] Change: ____
+**F-03. Showing amounts.** Full figures use Indian grouping: ₹1,24,057. Charts use short forms: ₹53.3K, ₹1.25L, ₹1.5Cr. Short forms are for looking at, never for checking totals.
 
-**F-05. A month runs from the 1st to the last day.** A week runs Monday to Sunday.
-- [ ] Approve  - [ ] Change: ____
+**F-04.** A transaction belongs to the date you pick, in India time. Spending at 1 a.m. on the 1st counts in the new month.
 
----
+**F-05.** A month runs from the 1st to the last day. A week runs Monday to Sunday.
 
 ## B. Accounts
 
-**F-06. Kinds of account.**
-- **Accounts:** money you hold (bank, cash, EF, stocks, MF, EPF).
-- **Cards & loans:** money you owe.
-- **Spending categories:** where money goes.
-- **Income sources:** where money comes from.
-- **Opening balance:** a hidden balancing account (see F-09).
-- [ ] Approve  - [ ] Change: ____
+**F-06. Five kinds of account.**
+- Accounts you hold: bank, cash, EF, stocks, MF, EPF.
+- Cards and loans: money you owe.
+- Spending categories: where money goes.
+- Income sources: where money comes from.
+- Opening balance: a hidden account that records what you had before tracking (F-09).
 
-**F-07. Account balances are never typed in; they are always added up from transactions.**
-- A bank account's balance = everything in − everything out.
-- A card's balance = what you owe: purchases − payments.
-- [ ] Approve  - [ ] Change: ____
+**F-07.** Balances are added up from transactions, never typed in. The one exception is the opening balance (F-09).
+- Bank or cash balance = money in − money out.
+- Card balance = what you owe = purchases − payments − refunds to the card.
 
-**F-08. A card below ₹0 means you've paid more than the app knows you spent on it.** It shows as negative "Owed". The fix is to record the purchases, or what you owed before you started tracking (F-09).
-- [ ] Approve  - [ ] Change: ____
+**F-08.** A card shown below ₹0 means you've paid more than the app knows you spent. Either record the missing purchases or set the card's opening balance (F-09). A real refund or an overpayment can also cause it.
 
-**F-09. Opening balance = what an account held before you started tracking.**
+**F-09. Opening balance** = what an account held, or what a card owed, the day before you started tracking it.
+- It is dated that day, so net worth history (F-43) starts from the right place.
 - It is not income and not spending.
-- Setting it again **replaces** the old value; it never adds to it.
-- Activity recorded after it is kept.
-- Setting ₹0 clears it.
-- [ ] Approve  - [ ] Change: ____
+- Setting it again replaces the old value. Setting ₹0 clears it.
+- Transactions after it are kept.
+- Use it for any debt or money from before tracking. Don't log old spending as new spending.
 
-**F-10. Default account.** The one you mark **Make default** (Canara) is used whenever you don't say how you paid. Only one account can be the default.
-- [ ] Approve  - [ ] Change: ____
+**F-10. Default account** (Canara). Used for expenses when you don't say how you paid. Only one account can be the default.
 
-**F-11. "✓ Savings" accounts.** You choose which accounts hold savings (EF, stocks, savings account, etc.). This one switch decides two things: what counts as **Saved** (F-33) and what counts in **Net worth** (F-41). Only accounts you hold can be marked, not cards or categories.
-- [ ] Approve  - [ ] Change: ____
+**F-11. "✓ Savings" accounts.** You mark the accounts where you keep savings: EF, savings account, FDs, stocks, MF, EPF. This one switch decides two things: what counts as Saved (F-34) and what counts in Net worth (F-41). Only accounts you hold can be marked.
+- **Enforced** (decided while you slept: you'd asked whether it should block). The database refuses ✓ Savings on:
+  - your **default account**;
+  - the account **your income usually lands in** (the one with the most income entries).
+- A ✓ Savings account can't be made the default either.
+- The default account shows no Savings switch. If you try either of these, the app shows the reason.
 
-**F-12. Emergency fund.** One account is marked as your emergency fund, with a target.
-- Its amount = that account's balance. It is not extra money on top.
-- Only one EF at a time; choosing another moves the mark.
-- [ ] Approve  - [ ] Change: ____
+**F-12. Emergency fund.** One account is your EF, with a target.
+- Its amount is that account's balance, not extra money.
+- The EF account is always ✓ Savings. Choosing an EF marks it, and its switch is locked ("✓ Savings (emergency fund)").
+- Choosing another EF moves the designation. The old account keeps its ✓ Savings mark until you untick it.
 
-**F-13. Accounts are archived, not deleted.** An account with history can't be deleted, because that would silently change past totals. Archiving hides it from pickers and keeps its history.
-- [ ] Approve  - [ ] Change: ____
+**F-13. Accounts are archived, not deleted.** Deleting would change past totals. An archived account is hidden from pickers but still counts in totals and net worth while it has a balance.
 
-**F-14. Accounts holding ₹0 are counted, not listed,** on Finance ("+3 with no balance").
-- [ ] Approve  - [ ] Change: ____
+**F-14.** Accounts holding ₹0 are counted, not listed, on Finance ("+3 with no balance").
 
----
+## C. Transactions
 
-## C. Transactions: what each kind does
+Every transaction takes money from one place and puts the same amount somewhere else.
 
-Every transaction moves money from one place to another, and the two sides always add to zero. That is what makes the rules below hold automatically.
+| Kind | Example | Spent? | Income? | Net worth (savings) |
+|---|---|---|---|---|
+| F-15 Expense from bank/cash | ₹500 gym from Canara | Yes | No | No change |
+| F-16 Card purchase | ₹2,000 Swiggy on SBI card | Yes, on the day you buy | No | No change (card dues +₹2,000) |
+| F-17 Card bill payment | Pay ₹2,000 SBI bill from ICICI | No | No | No change |
+| F-19 Income | Salary into ICICI | No | Yes | No change (up if it lands in a savings account) |
+| F-20 Transfer | ₹15,000 ICICI → EF | No | No | Up ₹15,000 |
+| F-21 Refund | ₹300 back from Amazon to Canara | Lowers Spent | No | No change |
+| F-22 Investment buy | ₹10,000 ICICI → MF | No | No | Up ₹10,000 |
+| F-22 Investment sell | Sell MF bought at ₹10,000 for ₹12,000 | No | No (realised gain) | Cash to ICICI: down ₹10,000. Kept in savings: up ₹2,000 |
 
-**F-15. Expense (from a bank or cash).** Money leaves your account into a spending category.
-- Counts as **Spent**. Lowers the account.
-- *Example:* ₹500 gym from Canara: Canara −500, "Gym & boxing" +500.
-- [ ] Approve  - [ ] Change: ____
+**F-15. Expense.** Money leaves your bank or cash for a spending category. Canara goes down ₹500, and "Gym & boxing" goes up ₹500.
 
-**F-16. Card purchase.** A spending category goes up, and what you owe on the card goes up by the same amount.
-- Counts as **Spent** on the day you buy, not when you pay the bill.
-- *Example:* ₹2,000 Swiggy on SBI card: Eating out +2,000, SBI card owed +2,000.
-- [ ] Approve  - [ ] Change: ____
+**F-16. Card purchase.** The spending category goes up, and what you owe on the card goes up by the same amount. It counts as Spent on the day you buy, not when you pay the bill.
 
-**F-17. Card payment (paying the bill).** Money leaves your bank and what you owe on the card falls by the same amount.
-- **Not spending,** because the spending was already counted at purchase (F-16). Counting it again would double it.
-- *Example:* pay ₹2,000 SBI bill from ICICI Salary: ICICI −2,000, SBI owed −2,000.
-- [ ] Approve  - [ ] Change: ____
+**F-17. Card bill payment.** ICICI goes down ₹2,000 and what you owe on SBI goes down ₹2,000. It is not spending, because that was counted at F-16. Neither ICICI nor the card is part of net worth, so net worth doesn't move.
 
-**F-18. Card bills from before you started tracking.** If you don't have the itemised purchases, log the bill **once** as a card purchase in a category like "CC payments" / "Card bills (unitemised)", then log the payment.
-- Spent +bill once, card back to ₹0, salary account down once.
-- *This is how your ₹24,059 + ₹7,168 are now recorded in prod.*
-- [ ] Approve  - [ ] Change: ____
+The full card cycle, with your November numbers:
+1. You spend ₹31,227 on cards. Spent +₹31,227. Card dues +₹31,227. Net worth unchanged.
+2. You pay ₹31,227 from ICICI. ICICI −₹31,227. Card dues −₹31,227. Net worth unchanged.
+3. Result: the cost shows once, in Spent. Net worth never moves, because no money entered or left savings.
 
-**F-19. Income.** Money arrives in your account from an income source (Salary, etc.).
-- Counts as **Income**.
-- Only money you **earned** is income. Moving your own money between accounts never is (F-20).
-- [ ] Approve  - [ ] Change: ____
+**F-18. Card spending you can't itemise.** Log the total once as a card purchase in "Card bills (unitemised)", dated in the month the spending happened. Then log the payment.
+- Use it only for spending inside a month you're tracking.
+- Debt from before you started tracking goes in as the card's opening balance (F-09), not as spending.
 
-**F-20. Transfer.** Money moves between two of your own accounts.
-- Not income, not spending.
-- The two accounts must be different.
-- *Example:* ₹15,000 ICICI Salary to SBI EF: ICICI −15,000, EF +15,000.
-- [ ] Approve  - [ ] Change: ____
+**F-19. Income.** Money you earned arrives in an account. Moving your own money is never income.
 
-**F-21. Refund.** Money comes back into a spending category, reducing that category's spending. It is not income. *(Built in the engine; there is no button or message for it yet.)*
-- [ ] Approve  - [ ] Change: ____
+**F-20. Transfer.** Money moves between two of your own accounts. The two must be different.
 
-**F-22. Investment buy / sell.**
-- **Buying** moves cash into the investment; it isn't spending.
-- **Selling:** cash comes in, the holding goes down by what it cost, and any profit or loss is recorded as "realised gain". That is kept separate from Income so it doesn't inflate your savings rate.
-- *(Built in the engine; there is no button for it yet.)*
-- [ ] Approve  - [ ] Change: ____
+**F-21. Refund.** Money comes back and lowers that category's spending. If it comes back to a card, it lowers what you owe. It is not income. (Built in the engine; there's no button or message for it yet.)
 
-**F-23. Editing and deleting.**
-- Editing a transaction replaces it whole.
-- Deleting hides it from every total immediately. It is kept in an audit log, so it can be restored.
-- [ ] Approve  - [ ] Change: ____
+**F-22. Investments.** Investments count at what you paid for them. The app doesn't track market prices.
+- Buying moves cash into the investment. It is not spending.
+- Selling: cash comes in, the holding falls by what it cost, and the difference is a realised gain or loss.
+- Realised gains are kept out of Income **and out of Saved** (F-34), so they never inflate your savings rate. Net worth follows where the cash lands (F-42).
+- (Built in the engine; no button yet.)
 
----
+**F-23. Editing and deleting.** Editing replaces the transaction whole. Deleting removes it from every total right away. It stays in an audit log and can be restored.
 
-## D. Monthly figures (Home and Finance tiles)
+## D. Monthly figures (Home and Finance)
 
-**F-24. Income this month** = all Income transactions dated this month.
-- Excludes transfers, opening balances and realised investment gains.
-- [ ] Approve  - [ ] Change: ____
+**F-24. Income this month** = all Income transactions dated this month. Transfers, opening balances, refunds and realised gains are left out.
 
-**F-25. Spent this month** = everything that went into spending categories this month: expenses plus card purchases, minus refunds.
-- Excludes card payments, transfers and savings moves.
-- [ ] Approve  - [ ] Change: ____
+**F-25. Spent this month** = expenses + card purchases − refunds, dated this month. Card bill payments, transfers and savings moves are left out.
 
 **F-26. Spending by category (donut).**
-- Shows this month's spending per category, largest first, the top 5 (6 on Finance) plus "Other".
-- Percentages always add up to exactly 100%; the rounding is shared out fairly.
-- Categories with ₹0 (or net negative after a refund) are left out.
-- [ ] Approve  - [ ] Change: ____
+- This month's spending per category, largest first: the top 5 (6 on Finance), then "Other".
+- Categories at ₹0 or below (after refunds) are left out.
+- Percentages are of the categories shown, so the donut's total can be slightly above Spent when a refund made a category negative.
+- Percentages always add up to exactly 100%.
 
-**F-27. Monthly spend chart** = Spent (F-25) for each of the last 6 months, with empty months shown as ₹0.
-- [ ] Approve  - [ ] Change: ____
+**F-27. Monthly spend chart** = Spent (F-25) for the last 6 months, this month included. Months with nothing recorded show ₹0.
 
-**F-28. Recent** = the newest transactions, 4 on Home and 5 on Finance.
-- [ ] Approve  - [ ] Change: ____
+**F-28. Recent** = the newest transactions: 4 on Home, 5 on Finance.
 
----
+**F-28a. Past months (new, 1 Dec).** Finance has ‹ › arrows above the tiles.
+- Every figure, the donut, the budget and the net worth follow the chosen month, and the labels say so ("Spent in Nov", "Net worth, end of Nov").
+- › stops at the current month, and "Back to this month" returns to it.
+- Accounts ("Accounts today") and Recent always show now.
 
 ## E. Budget
 
-**F-29. A budget is one plan per month,** with a limit per category you choose. Leaving a category blank means it isn't budgeted.
-- [ ] Approve  - [ ] Change: ____
+**F-29.** A budget is one plan per month, with a limit for each category you choose. A blank category isn't budgeted. A ₹0 limit means "spend nothing here".
 
-**F-30. A category's spending against its budget** = spending in that category this month, under the same rules as F-25.
-- [ ] Approve  - [ ] Change: ____
+**F-30.** A category's spending = its spending this month, under the F-25 rules.
 
-**F-31. Per-category status:**
-- **Unspent:** nothing spent yet.
-- **On track:** under 85% of the limit.
-- **Nearly spent:** 85% or more.
-- **Over:** above 100%.
-- Spending in a category with a ₹0 limit counts as "Over".
-- Bars stop at full; the real percentage (e.g. 150%) is still shown.
-- [ ] Approve  - [ ] Change: ____
+**F-31. Category status.**
+
+| Status | When |
+|---|---|
+| Unspent | Nothing spent yet |
+| On track | Under 85% of the limit |
+| Nearly spent | 85% to 100% |
+| Over | Above 100%, or any spending against a ₹0 limit |
+
+Bars stop at full. Rows show "₹spent / ₹limit", and an over category carries an **"Over by ₹X"** badge. With a ₹0 limit there's no percentage, only "Over by ₹X". A ₹0 overall plan shows "Over by ₹X" instead of a percentage.
 
 **F-32. Budget totals.**
-- **Planned:** all category limits added up.
-- **Spent:** spending in budgeted categories only.
-- **Ring %:** Spent ÷ Planned.
-- **Home sentence:** "₹X left of your ₹Y plan" or "₹X over this month's plan", based on the **overall** total, the same figure as the ring.
-- The Budget screen additionally lists categories that are over, separately ("Over in Groceries, Eating out").
-- [ ] Approve  - [ ] Change: ____
+- Planned = all category limits added up.
+- Spent = spending in budgeted categories only.
+- Ring = Spent ÷ Planned.
+- Home sentence: "₹X left of your ₹Y plan" or "₹X over this month's plan", from the same overall figure as the ring.
+- The Budget screen also names any categories that are over ("Over in Groceries, Eating out").
+- If there's spending in unbudgeted categories, it shows **"+ ₹X outside your plan"** on the Budget screen and **"+ ₹X outside it"** in the Home sentence, so the plan never looks better than reality.
 
-**F-33. Rollover** *(built, not switched on in the app)*. A category marked "rollover" carries its **unspent** amount into next month. Overspending does not reduce next month.
-- [ ] Approve  - [ ] Change: ____
-
----
+**F-33. Rollover** (built, not switched on). A rollover category carries its unspent amount into next month. Overspending doesn't reduce next month.
 
 ## F. Savings
 
-**F-34. Saved this month** = money moved **into** "✓ Savings" accounts this month, minus money moved back out.
-- Moving between two savings accounts (e.g. EF to FD) changes nothing.
-- Spending straight from a savings account reduces it.
-- Opening balances don't count; that money was already there.
-- *Example:* ₹15,000 salary → EF = Saved ₹15,000.
-- [ ] Approve  - [ ] Change: ____
+**F-34. Saved this month** = money that went into ✓ Savings accounts this month − money that came out of them.
+- It counts transfers in (salary → EF), income landing directly in a savings account, and investment buys from a non-savings account.
+- Spending from a savings account, or moving money back to salary, reduces it.
+- Moving between two savings accounts (EF → FD) changes nothing.
+- Opening balances don't count, because that money was already there.
+- **Realised gains kept in savings don't count** (decided while you slept: you'd asked to choose between (a) and (b); this is (b)). Selling an MF that cost ₹10,000 for ₹12,000 into EF adds ₹0 to Saved; the ₹2,000 shows as a realised gain. Selling it into ICICI takes ₹10,000 off Saved, which is what it cost.
+- Example: ₹15,000 ICICI → EF = Saved ₹15,000.
 
-**F-35. Savings rate** = Saved ÷ Income, shown as a whole percentage. Not shown when there is no income yet.
-- [ ] Approve  - [ ] Change: ____
+**F-35. Savings rate** = Saved ÷ Income, rounded to the nearest whole %. Hidden when there's no income yet.
 
-**F-36. Left over** = Income − Spent − Saved. This is what's still free to use.
-- *Example:* ₹1,24,057 − ₹31,227 − ₹15,000 = ₹77,830.
-- [ ] Approve  - [ ] Change: ____
+**F-36. Left = Income − Spent − Saved.** It has its own tile on Home and Finance, footnoted "Income − spent − saved".
+- Example: ₹1,24,057 − ₹64,427 − ₹15,000 = ₹44,630.
+- It is this month's money not yet spent or saved. It is not your bank balance: paying last month's card bill uses cash but doesn't change this figure.
 
-**F-37. Savings goal for the month.** You set "how much do you want to save this month" on the Budget screen.
-- Progress = Saved (F-34) against that goal.
-- It says "₹X to go" until it's reached, then "✓ Goal reached".
-- [ ] Approve  - [ ] Change: ____
+**F-37. Savings goal for the month.** You set a target on the Budget screen. Progress = Saved (F-34) against it: "₹X to go", then "✓ Goal reached".
 
-**F-38. Emergency fund progress** = the EF account's balance against its target, with "₹X to go" or "✓ Target reached".
-- [ ] Approve  - [ ] Change: ____
+**F-38. Emergency fund progress** = EF balance against its target: "₹X to go" or "✓ Target reached".
 
-**F-39. "Covers N months of spending"** = EF balance ÷ your average monthly spending, rounded **down** to one decimal, so it never overstates your safety net.
-- The average uses the last 6 months that had any spending; months with nothing recorded are ignored.
-- [ ] Approve  - [ ] Change: ____
+**F-39. "Covers N months of spending"** = EF balance ÷ average monthly Spent.
+- The average uses the last 6 completed months that had spending. The current month is left out until it ends.
+- With no completed month yet, it's hidden.
+- Rounded down to one decimal, so it never overstates your safety net.
 
-**F-40. Messages like "50k to savings", "saved 20000", "add 15k to emergency fund", "EF mein 10k"** become a **transfer** from your default account into your savings account, never an expense.
+**F-40. Savings messages** ("50k to savings", "saved 20000", "add 15k to emergency fund", "EF mein 10k") become a transfer into your savings account, never an expense.
+- Money comes from the account you name. Otherwise it comes from the account your income usually lands in (ICICI Salary), and failing that, your default account. The draft says which: "Where your income usually lands."
 - With several savings accounts and none named, you pick.
-- Spelling slips such as "emergenxy fund" still work.
-- [ ] Approve  - [ ] Change: ____
+- Small spelling slips ("emergenxy fund") still work.
+- "From EF" or "out of EF" means money leaving savings, and is read that way.
 
----
+## G. Net worth
 
-## G. Net worth (your definition, 30 Nov)
-
-**F-41. Net worth = accounts marked "✓ Savings" − everything you owe on cards and loans.** Your salary and spending accounts are never included.
-- *Example:* EF ₹1,05,000 + Stocks ₹43,000 (once marked) − card debt ₹0 = ₹1,48,000.
-- [ ] Approve  - [ ] Change: ____
+**F-41. Net worth = the balances of all your ✓ Savings accounts.**
+- Included: every account marked ✓ Savings (F-11): EF, savings account, FDs, stocks, MF, EPF.
+- Left out: ICICI Salary, Canara, cash and card dues. They are day-to-day money.
+- Card dues show right beside it as "Cards to pay: ₹X", so debt is never hidden.
+- Investments count at what you paid (F-22) until the app tracks market prices.
+- Example: EF ₹1,05,000 + Stocks ₹43,000 (once marked) = ₹1,48,000.
 
 **F-42. What moves net worth.**
-- **Up:** money moved into savings; paying off a card from salary (the debt falls).
-- **Down:** spending on a card; spending from a savings account.
-- **No change:** salary arriving; spending from the salary account.
-- [ ] Approve  - [ ] Change: ____
 
-**F-43. Net worth over time** = net worth at the end of each month, from your first transaction onwards. Quiet months carry the last value forward.
-- [ ] Approve  - [ ] Change: ____
+| Up | Down | No change |
+|---|---|---|
+| Moving money into savings (salary → EF, buying MF from salary) | Moving money out of savings to salary or cash | Salary arriving in ICICI |
+| Income landing directly in a savings account | Spending, or paying a card bill, straight from a savings account | Spending from ICICI or Canara, by UPI or card |
+| A gain on an investment sold, with the cash kept in savings | Selling an investment into ICICI (by what it cost) | Paying card bills from ICICI |
+| An opening balance on a savings account | | Moving between two savings accounts |
 
-**F-44. "▲/▼ ₹X since last month"** = this month-end figure minus last month's. It appears once there are two months of history.
-- [ ] Approve  - [ ] Change: ____
+One sentence to remember: net worth moves only when money crosses between day-to-day money and savings, or grows inside savings.
 
----
+**F-43. Net worth over time** = net worth at the end of each month, from the first month a savings account had any entry. Months with no activity carry the last value forward. The current month shows its value so far.
+
+**F-44. "▲/▼ ₹X since last month"** = this month's figure − last month-end's. It is shown once there are two months of history. It equals **Saved this month (F-34) + gains kept in savings + any opening balance set this month on a savings account**, so the numbers always reconcile.
 
 ## H. Weekly recap (Home, Monday to Wednesday)
 
-**F-45. Last week's spending** = Spent (F-25 rules) from Monday to Sunday of last week, compared with the week before (▲/▼ ₹X).
-- Hidden once you tap Dismiss, for that week only.
-- [ ] Approve  - [ ] Change: ____
-
----
+**F-45. Last week's spending** = Spent (F-25 rules) from last Monday to Sunday, compared with the week before (▲/▼ ₹X). Dismiss hides it for that week only.
 
 ## I. The assistant (reading messages)
 
-**F-46. Routing.** Money messages go to finance; workout messages ("bench 60kg") are refused politely, never read as money. "500 for gym" is money.
-- [ ] Approve  - [ ] Change: ____
+**F-46. Routing.** Money messages go to Finance. Workout messages ("bench 60kg") are politely refused, never read as money. "500 for gym" is money.
 
 **F-47. Which kind of transaction.** The first match wins:
-1. **Card payment:** a card named with "bill / payment / clear / paid off".
-2. **Savings move:** see F-40.
-3. **Transfer:** a word like "moved / transfer / sent / daale" with one of your accounts, or two of your accounts named.
-4. **Income:** "salary / credited / received / bonus / mila".
-5. **Otherwise expense.**
-- Refunds aren't read from messages yet.
-- [ ] Approve  - [ ] Change: ____
+1. **Card bill payment:** a card is named with "bill", "clear", "paid off" or "card payment". "Paid 500 on SBI card for Swiggy" is a purchase, not a bill payment.
+2. **Refund:** "refund", "cashback", "money back". It is never treated as income. The assistant replies that it's money back, not income, and suggests lowering the original expense. Refunds can't be recorded by message yet (see Q-1).
+3. **Savings move:** see F-40, including the direction (into or out of savings).
+4. **Transfer:** two of your own accounts are named, e.g. "moved 5k ICICI to Canara". If the second is named too vaguely to pick ("to sbi"), it's still a transfer and you pick. "Sent 500 to Rahul" is an expense, because Rahul isn't your account. "Sent 500 to Rahul from ICICI" is an expense paid from ICICI.
+5. **Income:** "salary", "credited", "bonus", "mila", or "received" from a person or employer. Words that are part of an account's name ("ICICI **Salary** account") are not income cues.
+6. **Otherwise:** an expense.
 
 **F-48. Category for an expense.** The first that applies:
-1. What you chose before for the same shop or description, most often, and the most recent on a tie.
-2. A cue word ("swiggy" → Eating out, "petrol" → Bike & petrol, "whey" → Whey & creatine…).
+1. What you chose most often before for the same shop or description. The most recent wins a tie.
+2. A cue word: "swiggy" → Eating out, "petrol" → Bike & petrol, "whey" → Whey & creatine.
 3. Your catch-all category ("Buffer", "Misc", "Other").
-- You can always change it before saving.
-- [ ] Approve  - [ ] Change: ____
+
+You can always change it before saving.
 
 **F-49. Which account pays.**
-- **Card mentioned:** the card you used most recently, or your only card.
-- **Cash:** you pick.
-- **UPI / debit / bank transfer / not said:** your default account (F-10).
-- [ ] Approve  - [ ] Change: ____
+- A named card or account: that one.
+- "Card" with no name: the card you used most recently, or your only card.
+- Cash: you pick.
+- UPI, debit, bank transfer, or nothing said: your default account (F-10).
 
-**F-50. Income: source and account.**
-- **Source:** the one used before for that payer, or your only source.
-- **Account:** where that money landed before, otherwise your default account.
-- [ ] Approve  - [ ] Change: ____
+**F-50. Income: source and account.** Source = the one used before for that payer, or your only source. Account = where that payer's money landed before, otherwise your default account.
 
-**F-51. Dates in messages.**
-- "today / aaj" and "yesterday" are understood.
-- Nothing said means today, and the draft tells you so.
-- "kal" is ambiguous (yesterday or tomorrow), so it isn't guessed.
-- Future dates are flagged.
-- [ ] Approve  - [ ] Change: ____
+**F-51. Dates in messages.** "Today", "aaj" and "yesterday" are understood. If no date is given, it means today, and the draft says so. "Kal" can mean yesterday or tomorrow, so you're asked. Future dates are flagged.
 
-**F-52. Nothing is saved until you confirm.**
-- Every draft shows what was guessed and why.
-- Every reading is logged, whether proposed, confirmed or dismissed.
-- Confirming twice can't create two transactions.
-- [ ] Approve  - [ ] Change: ____
+**F-52. Nothing is saved until you confirm.** Every draft shows what was guessed and why. Every reading is logged as proposed, confirmed or dismissed. Confirming twice can't create two transactions.
 
----
+## J. Open questions (your call)
 
-## J. Known gaps and open questions (your call)
-
-**Q-1.** There's no button yet for **refunds** or **investment buy/sell**. The rules exist (F-21, F-22). Add them?
-
-**Q-2.** When you log a **card payment** larger than the card's recorded spending, should the app offer "Count ₹X of this bill as spending (unitemised)?" (F-18 in one tap)?
-
-**Q-3.** **Stocks, MF and EPF** aren't marked "✓ Savings" in prod yet, so they're **not** in your net worth (F-41) and moving money into them isn't counted as Saved. Mark them?
-
-**Q-4.** Should **rollover** budgets (F-33) be switched on in the Budget screen?
-
-**Q-5.** **Card limits and statement dates** aren't modelled. Do you want "₹X due on the 15th"?
+- [ ] **Q-1.** Add buttons for refunds and investment buy/sell? The rules exist (F-21, F-22).
+- [ ] **Q-2.** When a card payment is larger than the card's recorded spending, offer "Count ₹X as unitemised spending this month, or set it as the opening balance?"
+- [ ] **Q-3.** Mark Stocks, MF and EPF as ✓ Savings in prod? Marking them adds them to net worth (F-41) and counts money moved into them as Saved.
+- [ ] **Q-4.** Switch on rollover budgets (F-33)?
+- [ ] **Q-5.** Model card limits and statement dates ("₹X due on the 15th")?
+- [ ] **Q-6.** Track market value for stocks and MF, so net worth reflects today's prices instead of cost?
+- [x] **Q-7.** *Answered 1 Dec.* The two card bills were dated 30 Nov. At your request, all prod finance entries dated 30 Nov (income, expense, the EF transfer, both card purchases and both payments) were moved to **1 Dec**, along with the budget and its ₹45,000 savings goal. The two opening balances stay on 30 Nov, because F-09 dates them the day before tracking started. A backup was taken first.

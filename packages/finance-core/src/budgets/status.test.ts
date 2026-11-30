@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { fromRupees } from '../money/paise';
-import { allocationStatus, budgetSummary, carryForward } from './status';
+import { allocationStatus, budgetSummary, carryForward, outsidePlan } from './status';
 
 const alloc = (planned: string, actual: string, extra: Partial<{ rollover: boolean; carriedIn: string }> = {}) => ({
   categoryId: 'cat',
@@ -124,5 +124,28 @@ describe('carryForward', () => {
     // because of last month would confront the user with a number they never
     // set.
     expect(carryForward(allocationStatus(alloc('5000', '6000')), true)).toBe(fromRupees('0'));
+  });
+});
+
+describe('outsidePlan (F-32)', () => {
+  it('is Spent minus spending in budgeted categories', () => {
+    const summary = budgetSummary([alloc('5000', '2000'), { ...alloc('3000', '1000'), categoryId: 'b' }]);
+    expect(outsidePlan(fromRupees('4500'), summary)).toBe(fromRupees('1500'));
+  });
+
+  it('is zero when every rupee was planned for', () => {
+    expect(outsidePlan(fromRupees('3000'), budgetSummary([alloc('5000', '3000')]))).toBe(fromRupees('0'));
+  });
+
+  it('never goes negative, even when a refund lowers Spent below the budgeted total', () => {
+    expect(outsidePlan(fromRupees('2500'), budgetSummary([alloc('5000', '3000')]))).toBe(fromRupees('0'));
+  });
+});
+
+describe('a ₹0 limit (F-31)', () => {
+  it('any spending is over by the full amount, with no percentage to show', () => {
+    const s = allocationStatus(alloc('0', '400'));
+    expect(s.health).toBe('over');
+    expect(s.overspend).toBe(fromRupees('400'));
   });
 });

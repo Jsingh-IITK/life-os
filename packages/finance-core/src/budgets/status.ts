@@ -146,3 +146,12 @@ export function carryForward(status: AllocationStatus, rollover: boolean): Paise
   if (!rollover) return ZERO;
   return status.remaining;
 }
+
+/**
+ * Spending in categories the plan doesn't cover (F-32): this month's Spent
+ * minus what was spent in budgeted categories. Shown beside the plan so it
+ * never looks better than reality. Never negative.
+ */
+export function outsidePlan(spentThisMonth: Paise, summary: Pick<BudgetSummary, 'totalActual'>): Paise {
+  return atLeastZero(subtract(spentThisMonth, summary.totalActual));
+}

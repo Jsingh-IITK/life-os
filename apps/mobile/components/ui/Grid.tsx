@@ -35,11 +35,17 @@ export function Grid({ columns, style, children, ...rest }: GridProps) {
           differences between platforms biting. */}
       {/* Flattened: children built from several lists (a .map() beside
           placeholders) must each get a cell, not share one. */}
-      {Children.toArray(children).map((child, i) => (
-        <View key={i} style={[styles.cell, { flexBasis: basis, maxWidth: basis }]}>
-          {child}
-        </View>
-      ))}
+      {/* An odd tile left over in a two-up metric row takes the full width,
+          rather than sitting half-empty. */}
+      {Children.toArray(children).map((child, i, all) => {
+        const lone = metricRow && effective === 2 && all.length % 2 === 1 && i === all.length - 1;
+        const cellBasis = lone ? '100%' : basis;
+        return (
+          <View key={i} style={[styles.cell, { flexBasis: cellBasis, maxWidth: cellBasis }]}>
+            {child}
+          </View>
+        );
+      })}
     </View>
   );
 }

@@ -24,6 +24,7 @@ function read(
   incomes: PastIncome[] = [],
   recentCardId: string | null = null,
   savingsAccounts: string[] = ['SBI Emergency fund'],
+  incomeAccountId: string | null = null,
 ): CompletedDraft {
   const proposal = stubFinanceProposal(text, {
     categories: CATEGORIES.map((c) => c.name),
@@ -45,6 +46,7 @@ function read(
     incomes,
     accounts: REFS,
     recentCardId,
+    incomeAccountId,
   });
 }
 
@@ -221,5 +223,41 @@ describe('putting money into savings', () => {
 
   it('spending is still spending: "gym 500" is an expense', () => {
     expect(read('gym 500').kind).toBe('expense');
+  });
+});
+
+describe('finance rules v2', () => {
+  it('F-40: savings come from where income lands, not the default', () => {
+    const d = read('moved 10k to emergency fund', [], null, ['SBI Emergency fund'], 'icici-sal');
+    expect(d.kind === 'transfer' && [d.fromAccountId, d.fromSource]).toEqual(['icici-sal', 'income_account']);
+  });
+
+  it('F-40: with no income yet, the default account', () => {
+    const d = read('50k to savings', [], null, ['SBI Emergency fund'], null);
+    expect(d.kind === 'transfer' && [d.fromAccountId, d.fromSource]).toEqual(['canara', 'default']);
+  });
+
+  it('F-47: one account named is spending from it, not a transfer', () => {
+    const d = read('sent 500 to Rahul from icici salary account');
+    expect(d.kind).toBe('expense');
+    expect(d.kind === 'expense' && [d.accountId, d.accountSource]).toEqual(['icici-sal', 'proposal']);
+  });
+
+  it('F-49: a named card pays for the purchase', () => {
+    const d = read('dinner 1200 on sbi credit card');
+    expect(d.kind === 'expense' && d.accountId).toBe('sbi-cc');
+  });
+
+  it.each(['zomato cashback 50', 'amazon refunds 300', 'got money back 200 from myntra', 'cash back 75'])(
+    'F-47: "%s" is a refund: never income, never a draft',
+    (text) => {
+      expect(stubFinanceProposal(text, { categories: [], incomeSources: ['Salary'], accounts: [] }).intent).toBe('unsupported');
+    },
+  );
+});
+
+describe('account names are not cues', () => {
+  it('"salary" before the account name is still income', () => {
+    expect(read('salary 125000 icici salary account').kind).toBe('income');
   });
 });

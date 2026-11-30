@@ -1,4 +1,4 @@
-import { Goals, Money } from '@life-os/finance-core';
+import { Budgets, Goals, Money } from '@life-os/finance-core';
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -49,6 +49,8 @@ export default function BudgetScreen() {
 
   const { summary, savingsTarget } = budget.data!;
   const saved = monthly.data?.saved;
+  // F-32: spending in categories without a limit, shown so the plan never looks better than reality.
+  const outside = monthly.data ? Budgets.outsidePlan(monthly.data.expenses, summary) : null;
   const goal = savingsTarget !== null && saved !== undefined ? Goals.progress(saved, savingsTarget) : null;
   const hasBudget = summary.allocations.length > 0 || savingsTarget !== null;
 
@@ -83,7 +85,14 @@ export default function BudgetScreen() {
         <ProgressBar
           value={summary.utilisation}
           label="Overall"
-          detail={`${Math.round(summary.utilisation * 100)}%`}
+          // F-31: a ₹0 plan has no percentage; say how far over instead.
+          detail={
+            Money.isZero(summary.totalPlanned)
+              ? Money.isZero(summary.totalActual)
+                ? '0%'
+                : `Over by ${Money.formatINR(summary.totalActual)}`
+              : `${Math.round(summary.utilisation * 100)}%`
+          }
           tone={summary.utilisation > 1 ? 'danger' : summary.utilisation >= 0.85 ? 'warning' : 'brand'}
         />
 
@@ -109,6 +118,12 @@ export default function BudgetScreen() {
             </View>
           ) : null}
         </View>
+
+        {outside !== null && Money.isPositive(outside) ? (
+          <Text variant="caption" color="textSecondary">
+            + {Money.formatINR(outside)} outside your plan, in categories without a limit.
+          </Text>
+        ) : null}
 
         {summary.overCategories.length > 0 ? (
           <Text variant="caption" color="danger">
@@ -159,7 +174,7 @@ export default function BudgetScreen() {
               {/* Health is stated in words as well as colour, so the warning
                   does not depend on colour perception. */}
               {a.health === 'over' ? (
-                <Badge label={`${Money.formatINR(a.overspend)} over`} tone="danger" />
+                <Badge label={`Over by ${Money.formatINR(a.overspend)}`} tone="danger" />
               ) : a.health === 'close' ? (
                 <Badge label="Nearly spent" tone="warning" />
               ) : null}
