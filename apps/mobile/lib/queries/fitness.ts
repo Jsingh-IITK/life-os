@@ -1263,3 +1263,77 @@ export function useRecordsThisMonth() {
     },
   });
 }
+
+// ---------------------------------------------------------------------------
+// Training streak
+// ---------------------------------------------------------------------------
+
+/**
+ * Consecutive fully trained weeks (fitness-core Consistency.weekStreak), from
+ * the same plan versions, sessions and conditioning the week view reads, over
+ * the last `weeks` weeks in one round of queries.
+ */
+export function useTrainingStreak(weeks = 12) {
+  const userId = useUserId();
+
+  return useQuery({
+    queryKey: [...queryKeys.fitnessWeek(userId ?? 'anonymous'), 'streak', weeks],
+    enabled: userId !== null,
+    queryFn: async (): Promise<number> => {
+      const today = localDateISO();
+      const last = Consistency.weekStart(today);
+      const start = Consistency.addDays(last, -7 * (weeks - 1));
+      const end = Consistency.addDays(last, 7);
+
+      const [plans, sessions, conditioning] = await Promise.all([
+        supabase
+          .from('training_plans')
+          .select('effective_from, effective_to, training_plan_days ( weekday, kind, template_id )')
+          .lt('effective_from', end)
+          .or(`effective_to.is.null,effective_to.gt.${start}`),
+        supabase
+          .from('workout_sessions')
+          .select('template_id, kind, scheduled_for, performed_on, status, workout_session_exercises ( workout_sets ( reps, is_warmup ) )')
+          .or(`and(scheduled_for.gte.${start},scheduled_for.lt.${end}),and(performed_on.gte.${start},performed_on.lt.${end})`),
+        supabase.from('conditioning_sessions').select('performed_on').gte('performed_on', start).lt('performed_on', end),
+      ]);
+      if (plans.error) throw new Error(plans.error.message);
+      if (sessions.error) throw new Error(sessions.error.message);
+      if (conditioning.error) throw new Error(conditioning.error.message);
+
+      const versions: Consistency.PlanVersion[] = (plans.data ?? []).map((p) => ({
+        effectiveFrom: p.effective_from as string,
+        effectiveTo: (p.effective_to as string | null) ?? null,
+        days: ((p.training_plan_days ?? []) as { weekday: number; kind: SessionKind; template_id: string | null }[]).map((d) => ({
+          weekday: d.weekday,
+          kind: d.kind,
+          templateId: d.template_id,
+        })),
+      }));
+      type RawSession = {
+        template_id: string | null;
+        kind: SessionKind;
+        scheduled_for: string | null;
+        performed_on: string;
+        status: SessionStatus;
+        workout_session_exercises: { workout_sets: { reps: number; is_warmup: boolean }[] | null }[] | null;
+      };
+      const records: Consistency.SessionRecord[] = ((sessions.data ?? []) as unknown as RawSession[]).map((r) => ({
+        templateId: r.template_id,
+        kind: r.kind,
+        scheduledFor: r.scheduled_for,
+        performedOn: r.performed_on,
+        status: r.status,
+        hasWorkingSets: (r.workout_session_exercises ?? []).some((e) =>
+          (e.workout_sets ?? []).some((set) => !set.is_warmup && set.reps > 0),
+        ),
+      }));
+      const done = (conditioning.data ?? []).map((c) => ({ performedOn: c.performed_on as string }));
+
+      const summaries = Array.from({ length: weeks }, (_, i) =>
+        Consistency.summariseWeek(Consistency.addDays(start, 7 * i), today, versions, records, done),
+      );
+      return Consistency.weekStreak(summaries);
+    },
+  });
+}

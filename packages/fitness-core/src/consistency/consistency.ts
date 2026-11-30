@@ -209,3 +209,28 @@ export function summariseWeek(
     optionalDone: days.filter((d) => d.kind === 'optional' && d.status === 'done').length,
   };
 }
+
+/**
+ * Consecutive weeks in which every planned gym and striking day was done,
+ * counting back from the current week. The current week counts once it is
+ * complete; while it is still under way with nothing missed it neither adds
+ * nor breaks the streak. A week with no plan, or with a missed, skipped or
+ * partial day, ends it. `weeks` is oldest first and should end with the
+ * current week.
+ */
+export function weekStreak(weeks: readonly WeekSummary[]): number {
+  let streak = 0;
+  for (let i = weeks.length - 1; i >= 0; i--) {
+    const w = weeks[i]!;
+    const complete = w.planned > 0 && w.done >= w.planned;
+    const current = i === weeks.length - 1;
+    if (complete) {
+      streak += 1;
+      continue;
+    }
+    // This week, still going and nothing missed yet: wait and see.
+    if (current && w.planned > 0 && w.missed === 0 && w.skipped === 0 && w.partial === 0 && w.remaining > 0) continue;
+    break;
+  }
+  return streak;
+}

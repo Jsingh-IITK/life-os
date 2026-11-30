@@ -5,11 +5,13 @@ import {
   ConsistencyError,
   type PlanVersion,
   type SessionRecord,
+  type WeekSummary,
   addDays,
   classifyDay,
   isoWeekdayOf,
   summariseWeek,
   weekStart,
+  weekStreak,
 } from './consistency';
 
 // The seeded programme. 2026-11-23 is a Monday.
@@ -221,5 +223,42 @@ describe('week summary', () => {
       const w = summariseWeek(MON, today, [PLAN], [session({ performedOn: TUE })], []);
       expect(w.done + w.partial + w.missed + w.skipped + w.remaining).toBe(w.planned);
     }
+  });
+});
+
+describe('weekStreak()', () => {
+  const week = (over: Partial<WeekSummary>): WeekSummary => ({
+    weekStart: '2026-11-02',
+    days: [],
+    planned: 4,
+    done: 4,
+    partial: 0,
+    skipped: 0,
+    missed: 0,
+    remaining: 0,
+    optionalDone: 0,
+    ...over,
+  });
+
+  it('counts complete weeks back from now', () => {
+    expect(weekStreak([week({ done: 2, missed: 2 }), week({}), week({}), week({})])).toBe(3);
+  });
+
+  it('a current week still under way neither adds nor breaks it', () => {
+    expect(weekStreak([week({}), week({}), week({ done: 1, remaining: 3 })])).toBe(2);
+  });
+
+  it('a current week with a miss means no streak', () => {
+    expect(weekStreak([week({}), week({}), week({ done: 1, missed: 1, remaining: 2 })])).toBe(0);
+  });
+
+  it('a skipped or partial day ends it; so does a week with no plan', () => {
+    expect(weekStreak([week({}), week({ done: 3, skipped: 1 }), week({})])).toBe(1);
+    expect(weekStreak([week({}), week({ done: 3, partial: 1 }), week({})])).toBe(1);
+    expect(weekStreak([week({}), week({ planned: 0, done: 0 }), week({})])).toBe(1);
+  });
+
+  it('nothing yet', () => {
+    expect(weekStreak([])).toBe(0);
   });
 });

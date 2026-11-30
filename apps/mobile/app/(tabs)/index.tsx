@@ -30,6 +30,7 @@ import {
   localDateISO,
   useFitnessWeek,
   useRecordsThisMonth,
+  useTrainingStreak,
   useStartSession,
   useTrainingPlan,
   useWorkoutDiary,
@@ -65,6 +66,7 @@ export default function HomeScreen() {
   const categories = useCategorySpend(month);
   const diary = useWorkoutDiary(6);
   const records = useRecordsThisMonth();
+  const streak = useTrainingStreak(12);
   const start = useStartSession();
   const fund = useEmergencyFund();
 
@@ -290,7 +292,16 @@ export default function HomeScreen() {
         <Metric
           label="Workouts this week"
           value={w && w.planned > 0 ? `${w.done} / ${w.planned}` : '—'}
-          footnote={w && w.missed > 0 ? `${w.missed} missed` : undefined}
+          footnote={[
+            w && w.missed > 0 ? `${w.missed} missed` : null,
+            streak.data && streak.data > 0
+              ? `🔥 ${streak.data}-week streak`
+              : w && w.planned > 0
+                ? 'Finish the week to start a streak'
+                : null,
+          ]
+            .filter(Boolean)
+            .join(' · ') || undefined}
         />
       </Grid>
 
