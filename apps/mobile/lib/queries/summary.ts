@@ -199,3 +199,47 @@ export function useNetWorthTrend(month: string, months = 6) {
     },
   });
 }
+
+// ---------------------------------------------------------------------------
+// Spending per week (for the Monday recap)
+// ---------------------------------------------------------------------------
+
+/**
+ * Spending in the week starting `weekStart` and in the week before it, from
+ * EXPENSE postings by transaction date, summed in finance-core. Refunds credit
+ * the category and so reduce the week's figure, as they do the month's.
+ */
+export function useWeekSpend(weekStart: string) {
+  const userId = useUserId();
+
+  return useQuery({
+    queryKey: [...queryKeys.monthSummary(userId ?? 'anonymous'), 'week-spend', weekStart],
+    enabled: userId !== null,
+    queryFn: async (): Promise<{ thisWeek: Money.Paise; weekBefore: Money.Paise }> => {
+      const day = (iso: string, n: number) => {
+        const [y, m, d] = iso.split('-').map(Number);
+        const t = new Date(y!, m! - 1, d! + n);
+        return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+      };
+      const before = day(weekStart, -7);
+      const end = day(weekStart, 7);
+      const { data, error } = await supabase
+        .from('postings')
+        .select('amount, ledger_accounts!inner ( account_class ), transactions!inner ( txn_date, deleted_at )')
+        .eq('ledger_accounts.account_class', 'EXPENSE')
+        .gte('transactions.txn_date', before)
+        .lt('transactions.txn_date', end)
+        .is('transactions.deleted_at', null);
+      if (error) throw new Error(error.message);
+
+      type Raw = { amount: string | number; transactions: { txn_date: string } | { txn_date: string }[] };
+      const thisWeek: Money.Paise[] = [];
+      const weekBefore: Money.Paise[] = [];
+      for (const row of (data ?? []) as unknown as Raw[]) {
+        const t = Array.isArray(row.transactions) ? row.transactions[0]! : row.transactions;
+        (t.txn_date >= weekStart ? thisWeek : weekBefore).push(Money.fromDatabase(row.amount));
+      }
+      return { thisWeek: Money.sum(thisWeek), weekBefore: Money.sum(weekBefore) };
+    },
+  });
+}

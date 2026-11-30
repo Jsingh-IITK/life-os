@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { ColumnChart, DonutChart, RankedBars, Sparkline } from '@/components/charts';
 import { WeekStrip } from '@/components/fitness/WeekStrip';
+import { WeekRecap } from '@/components/home/WeekRecap';
 import {
   Button,
   Card,
@@ -269,6 +270,8 @@ export default function HomeScreen() {
           style={{ backgroundColor: colors.surfacePrimary }}
         />
       </HeroCard>
+
+      <WeekRecap />
 
       <Grid columns={4}>
         <Metric label="Income" value={Money.formatINR(s.income)} trend={months.map((m) => m.income)} />
