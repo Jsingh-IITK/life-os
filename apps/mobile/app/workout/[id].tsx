@@ -19,7 +19,7 @@ import {
   isValidDate,
 } from '@/components/ui';
 import { space } from '@/design/tokens';
-import { dayLabel, formatEstimate, nextTarget } from '@/lib/fitness-format';
+import { dayLabel, nextTarget, recordText } from '@/lib/fitness-format';
 import {
   useAddSessionExercise,
   useCompleteSession,
@@ -79,18 +79,6 @@ function lastTime(history: readonly Records.LoggedSet[]): string | null {
   );
 }
 
-function recordText(r: Records.NewRecord): string {
-  switch (r.kind) {
-    case 'heaviest':
-      return `New heaviest: ${Measures.formatWeight(r.current.load)} (was ${Measures.formatWeight(r.previous)})`;
-    case 'estimated_one_rep_max':
-      return `New estimated 1RM: ${formatEstimate(r.current.estimate)} (Epley, an estimate)`;
-    case 'session_volume':
-      return `Most volume in a session: ${Measures.formatVolume(r.current.volume)}`;
-    case 'reps_at_load':
-      return `Most reps at ${Measures.formatWeight(r.current.load)}: ${r.current.reps} (was ${r.previous})`;
-  }
-}
 
 export default function WorkoutScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();

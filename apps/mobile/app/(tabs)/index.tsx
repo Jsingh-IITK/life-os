@@ -25,10 +25,11 @@ import { fontFamily, space } from '@/design/tokens';
 import { amountTone, signedAmount, transactionMeta, transactionTitle } from '@/lib/format';
 import { useEmergencyFund, useHasChartOfAccounts } from '@/lib/queries/accounts';
 import { monthKey, useBudget } from '@/lib/queries/budgets';
-import { ACTIVITY_LABELS, dayLabel } from '@/lib/fitness-format';
+import { ACTIVITY_LABELS, dayLabel, recordText } from '@/lib/fitness-format';
 import {
   localDateISO,
   useFitnessWeek,
+  useRecordsThisMonth,
   useStartSession,
   useTrainingPlan,
   useWorkoutDiary,
@@ -63,6 +64,7 @@ export default function HomeScreen() {
   const recent = useTransactions(5);
   const categories = useCategorySpend(month);
   const diary = useWorkoutDiary(6);
+  const records = useRecordsThisMonth();
   const start = useStartSession();
   const fund = useEmergencyFund();
 
@@ -343,6 +345,24 @@ export default function HomeScreen() {
                   <Text variant="secondary" style={styles.strong}>
                     {lastLine}
                   </Text>
+                </View>
+              ) : null}
+              {(records.data?.length ?? 0) > 0 ? (
+                <View style={styles.next} accessible accessibilityLabel={`${records.data!.length} personal records this month`}>
+                  <Text variant="caption" color="textSecondary" style={styles.nextLabel}>
+                    ★ PRS THIS MONTH
+                  </Text>
+                  {records.data!.slice(0, 3).map((r) => (
+                    <Text
+                      key={`${r.exerciseId}-${r.performedOn}`}
+                      variant="secondary"
+                      onPress={() => router.push(`/exercise/${r.exerciseId}`)}>
+                      <Text variant="secondary" style={styles.strong}>
+                        {r.name}
+                      </Text>
+                      {` · ${recordText(r.record)} · ${dayLabel(r.performedOn)}`}
+                    </Text>
+                  ))}
                 </View>
               ) : null}
             </>

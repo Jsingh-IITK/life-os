@@ -156,3 +156,34 @@ export function newRecords(
 
   return found;
 }
+
+export interface DatedRecord {
+  readonly sessionId: string;
+  readonly performedOn: IsoDate;
+  readonly record: NewRecord;
+}
+
+/**
+ * Every record set on or after `since`, for one exercise's history, in the
+ * order they happened. Each session is judged against everything before it
+ * (as `newRecords` does live), so a record beaten again later in the month
+ * appears twice: both were records when they were set.
+ */
+export function recordsSince(history: readonly LoggedSet[], since: IsoDate): DatedRecord[] {
+  const ordered = chronological(history);
+  const sessions: { id: string; performedOn: IsoDate }[] = [];
+  for (const s of ordered) {
+    if (!sessions.some((x) => x.id === s.sessionId)) sessions.push({ id: s.sessionId, performedOn: s.performedOn });
+  }
+  const found: DatedRecord[] = [];
+  sessions.forEach((session, i) => {
+    if (session.performedOn < since) return;
+    const earlier = new Set(sessions.slice(0, i).map((x) => x.id));
+    const before = ordered.filter((s) => earlier.has(s.sessionId));
+    const own = ordered.filter((s) => s.sessionId === session.id);
+    for (const record of newRecords(before, own)) {
+      found.push({ sessionId: session.id, performedOn: session.performedOn, record });
+    }
+  });
+  return found;
+}

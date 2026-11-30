@@ -1179,3 +1179,87 @@ export function useLogBodyweight() {
     },
   });
 }
+
+// ---------------------------------------------------------------------------
+// Personal records this month
+// ---------------------------------------------------------------------------
+
+export interface MonthRecord {
+  exerciseId: string;
+  name: string;
+  performedOn: string;
+  record: Records.NewRecord;
+}
+
+/** Most telling first: a heavier lift beats more reps beats an estimate. */
+const RECORD_RANK: Record<Records.NewRecord['kind'], number> = {
+  heaviest: 0,
+  reps_at_load: 1,
+  estimated_one_rep_max: 2,
+  session_volume: 3,
+};
+
+/**
+ * Records set since the first of this month, newest first, one per exercise
+ * session (its most telling record). Judged against each exercise's whole
+ * history, so the query reads every finished session, not just this month:
+ * a partial history would turn ordinary sets into false records.
+ */
+export function useRecordsThisMonth() {
+  const userId = useUserId();
+
+  return useQuery({
+    queryKey: [...queryKeys.exerciseHistory(userId ?? 'anonymous'), 'records-this-month'],
+    enabled: userId !== null,
+    queryFn: async (): Promise<MonthRecord[]> => {
+      const monthStart = `${localDateISO().slice(0, 8)}01`;
+      const { data, error } = await supabase
+        .from('workout_session_exercises')
+        .select(
+          'exercise_id, name_snapshot, session_id, workout_sessions!inner ( performed_on, status ), ' +
+            'workout_sets ( set_index, weight_grams, assistance_grams, reps, rir, is_warmup )',
+        )
+        .eq('workout_sessions.status', 'completed');
+      if (error) throw new Error(error.message);
+
+      type Raw = {
+        exercise_id: string;
+        name_snapshot: string;
+        session_id: string;
+        workout_sessions: Rel<{ performed_on: string }>;
+        workout_sets: { set_index: number; weight_grams: unknown; assistance_grams: unknown; reps: number; rir: number | null; is_warmup: boolean }[] | null;
+      };
+
+      const byExercise = new Map<string, { name: string; sets: Records.LoggedSet[] }>();
+      for (const row of (data ?? []) as unknown as Raw[]) {
+        const performedOn = one(row.workout_sessions)?.performed_on;
+        if (!performedOn) continue;
+        const entry = byExercise.get(row.exercise_id) ?? { name: row.name_snapshot, sets: [] };
+        for (const set of row.workout_sets ?? []) {
+          entry.sets.push({
+            sessionId: row.session_id,
+            performedOn,
+            setIndex: set.set_index,
+            weight: gramsFromDb(set.weight_grams),
+            assistance: gramsFromDb(set.assistance_grams),
+            reps: Measures.reps(set.reps),
+            rir: set.rir,
+            isWarmup: set.is_warmup,
+          });
+        }
+        byExercise.set(row.exercise_id, entry);
+      }
+
+      const out: MonthRecord[] = [];
+      for (const [exerciseId, e] of byExercise) {
+        const best = new Map<string, Records.DatedRecord>();
+        for (const r of Records.recordsSince(e.sets, monthStart)) {
+          const kept = best.get(r.sessionId);
+          if (!kept || RECORD_RANK[r.record.kind] < RECORD_RANK[kept.record.kind]) best.set(r.sessionId, r);
+        }
+        for (const r of best.values()) out.push({ exerciseId, name: e.name, performedOn: r.performedOn, record: r.record });
+      }
+      return out.sort((a, b) => b.performedOn.localeCompare(a.performedOn) || a.name.localeCompare(b.name));
+    },
+  });
+}

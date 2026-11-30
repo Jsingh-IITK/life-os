@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { fromKilograms, grams, reps } from '../measures/units';
-import { newRecords, personalRecords } from './records';
+import { newRecords, personalRecords, recordsSince } from './records';
 import { type LoggedSet, effectiveLoad, estimatedOneRepMax, isWorkingSet } from './sets';
 
 let counter = 0;
@@ -176,5 +176,31 @@ describe('new records in a session', () => {
 
   it('warm-ups never set records', () => {
     expect(newRecords(before, [set('b', '2026-11-08', '100', 5, { isWarmup: true })])).toEqual([]);
+  });
+});
+
+describe('recordsSince()', () => {
+  const history = [
+    set('oct', '2026-10-20', '20', 8),
+    set('n1', '2026-11-03', '22.5', 8), // heavier: a record
+    set('n2', '2026-11-10', '22.5', 10), // more reps at 22.5: a record
+    set('n3', '2026-11-17', '22.5', 9), // nothing beaten
+  ];
+
+  it('lists the records set this month, each judged against what came before it', () => {
+    const found = recordsSince(history, '2026-11-01');
+    const kinds = found.map((f) => `${f.sessionId}:${f.record.kind}`);
+    expect(kinds).toContain('n1:heaviest');
+    expect(kinds).toContain('n2:reps_at_load');
+    expect(found.some((f) => f.sessionId === 'n3')).toBe(false);
+    expect(found.every((f) => f.performedOn >= '2026-11-01')).toBe(true);
+  });
+
+  it('ignores records from before the date', () => {
+    expect(recordsSince(history, '2026-11-11').map((f) => f.sessionId)).not.toContain('n1');
+  });
+
+  it('the very first session is a baseline, not a record', () => {
+    expect(recordsSince([set('first', '2026-11-02', '40', 5)], '2026-11-01')).toEqual([]);
   });
 });
