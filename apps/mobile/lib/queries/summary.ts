@@ -77,7 +77,7 @@ export interface MonthPoint {
 }
 
 /** The first day of the month `offset` months from `month` (YYYY-MM-01). */
-function shiftMonth(month: string, offset: number): string {
+export function shiftMonth(month: string, offset: number): string {
   const [y, m] = month.split('-').map(Number);
   const d = new Date(y!, m! - 1 + offset, 1);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;

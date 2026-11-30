@@ -262,7 +262,7 @@ export default function HomeScreen() {
 
       <WeekRecap />
 
-      <Grid columns={4}>
+      <Grid columns={5}>
         <Metric label="Income" value={Money.formatINR(s.income)} trend={months.map((m) => m.income)} />
         <Metric
           label="Spent so far"
@@ -273,14 +273,10 @@ export default function HomeScreen() {
         <Metric
           label="Saved"
           value={Money.formatINR(s.saved)}
-          // Saved = moved into savings accounts; left over = income not spent.
-          footnote={[
-            s.savingsRate === null ? null : `${Math.round(s.savingsRate * 100)}% of income`,
-            `${compact(s.leftOver)} left over`,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
+          // Saved = moved into the accounts marked ✓ Savings.
+          footnote={s.savingsRate === null ? undefined : `${Math.round(s.savingsRate * 100)}% of income`}
         />
+        <Metric label="Left" value={Money.formatINR(s.leftOver)} footnote="Income − spent − saved" />
         <Metric
           label="Workouts this week"
           value={w && w.planned > 0 ? `${w.done} / ${w.planned}` : '—'}

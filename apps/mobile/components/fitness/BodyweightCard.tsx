@@ -59,7 +59,7 @@ export function BodyweightCard() {
             {due ? 'Weekly weigh-in: what do you weigh this week?' : 'Log a weight'}
           </Text>
           <View style={styles.field}>
-            <Input label="kg" numeric value={text} onChangeText={setText} placeholder="e.g. 78.4" />
+            <Input label="Bodyweight (kg)" numeric value={text} onChangeText={setText} placeholder="e.g. 78.4" />
           </View>
           <DateField label="Weighed on" value={date} onChange={setDate} today={today} />
           <View style={styles.row}>

@@ -417,13 +417,19 @@ try {
     await page.waitForTimeout(3000);
     record('starting today\'s workout opens it', page.url().includes('/workout/'), page.url());
 
-    const firstKg = page.getByLabel('kg', { exact: true }).first();
+    const firstKg = page.getByLabel('kg', { exact: true }).filter({ visible: true }).first();
     await firstKg.fill('20');
-    await page.getByLabel('Reps', { exact: true }).first().fill('8');
-    await page.getByRole('button', { name: /^Log set for / }).first().click();
+    await page.getByLabel('Reps', { exact: true }).filter({ visible: true }).first().fill('8');
+    // Wait for the save itself, not a fixed delay: a cold dev database can take a while.
+    const saved = page
+      .waitForResponse((r) => r.url().includes('/rest/v1/workout_sets') && r.request().method() === 'POST', { timeout: 30000 })
+      .catch(() => null);
+    await page.getByRole('button', { name: /^Log set for / }).filter({ visible: true }).first().click();
+    await saved;
     const removeSet = page.getByRole('button', { name: /^Remove set / }).first();
     await removeSet.waitFor({ timeout: 10000 }).catch(() => {});
-    record('a set can be logged', await page.getByText('20kg × 8').first().isVisible().catch(() => false));
+    await page.getByText('20kg × 8').filter({ visible: true }).first().waitFor({ timeout: 10000 }).catch(() => {});
+    record('a set can be logged', await page.getByText('20kg × 8').filter({ visible: true }).first().isVisible().catch(() => false));
     record(
       'the first time an exercise is logged it is a baseline, not a PR',
       (await page.getByText(/baseline/).first().isVisible().catch(() => false)) &&
@@ -531,6 +537,22 @@ try {
     await page.waitForTimeout(4000);
     record('finance shows spending by category as a donut', (await page.getByLabel(/^Spending this month by category/).count()) === 1);
     record('finance shows monthly spend as a chart', (await page.getByLabel(/^Spending per month/).count()) === 1);
+
+    record('finance shows what is left: income − spent − saved', (await page.getByText('Left this month', { exact: true }).count()) === 1 &&
+      (await page.getByText('Income − spent − saved', { exact: true }).count()) >= 1);
+    // ‹ › step through past months; › stops at the current month.
+    const next = page.getByLabel(/^Next month/);
+    record('finance cannot step past the current month', (await next.getAttribute('aria-disabled')) === 'true' || (await next.isDisabled()));
+    await page.getByLabel(/^Previous month/).click();
+    await page.waitForTimeout(1500);
+    record(
+      'finance steps back to last month and relabels its figures',
+      (await page.getByText(/^Spent in [A-Z][a-z]{2}$/).count()) === 1 &&
+        (await page.getByRole('button', { name: 'Back to this month' }).count()) === 1,
+    );
+    await page.getByRole('button', { name: 'Back to this month' }).click();
+    await page.waitForTimeout(800);
+    record('finance returns to this month', (await page.getByText('Spent this month', { exact: true }).count()) === 1);
 
     await page.goto(BASE, { waitUntil: 'networkidle' });
     await page.waitForTimeout(4000);

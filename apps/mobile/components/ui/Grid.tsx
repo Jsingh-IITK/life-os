@@ -6,7 +6,7 @@ import { space } from '@/design/tokens';
 
 export interface GridProps extends ViewProps {
   /** Columns at desktop width. Steps down automatically below it. */
-  columns: 2 | 3 | 4;
+  columns: 2 | 3 | 4 | 5;
 }
 
 /**
@@ -21,9 +21,11 @@ export interface GridProps extends ViewProps {
 export function Grid({ columns, style, children, ...rest }: GridProps) {
   const { width } = useLayout();
 
-  let effective: 1 | 2 | 3 | 4 = columns;
-  if (width < 1100 && columns === 4) effective = 2;
-  if (width < 760) effective = columns === 4 ? 2 : 1;
+  // Metric rows (4 or 5 tiles) stay two-up on smaller screens.
+  const metricRow = columns >= 4;
+  let effective: 1 | 2 | 3 | 4 | 5 = columns;
+  if (width < 1100 && metricRow) effective = 2;
+  if (width < 760) effective = metricRow ? 2 : 1;
 
   const basis = `${100 / effective}%`;
 

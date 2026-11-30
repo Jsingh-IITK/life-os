@@ -1,8 +1,10 @@
 import { Money } from '@life-os/finance-core';
 import { useRouter } from 'expo-router';
+import { useState } from 'react';
 import { StyleSheet } from 'react-native';
 
 import { ColumnChart, DonutChart } from '@/components/charts';
+import { MonthStepper } from '@/components/finance/MonthStepper';
 import {
   Button,
   Card,
@@ -35,7 +37,11 @@ const compact = (paise: number) => Money.formatCompactINR(Money.paise(Math.round
  */
 export default function FinanceScreen() {
   const router = useRouter();
-  const month = monthKey();
+  const current = monthKey();
+  // The month on show; ‹ › step back through past months.
+  const [month, setMonth] = useState(current);
+  const isCurrent = month === current;
+  const when = isCurrent ? 'this month' : `in ${monthLabel(month)}`;
   const accounts = useHasChartOfAccounts();
   const balances = useAccountBalances();
   const summary = useMonthSummary(month);
@@ -105,32 +111,29 @@ export default function FinanceScreen() {
     <Screen eyebrow="FINANCE" title="Make your money make sense." action={addAction}>
       {nothingYet ? <SampleNotice text="Your accounts are ready. Figures fill in as you record transactions." /> : null}
 
-      <Grid columns={4}>
+      <MonthStepper month={month} current={current} onChange={setMonth} />
+
+      <Grid columns={5}>
         <Metric
-          label="Spent this month"
+          label={`Income ${when}`}
+          value={s ? Money.formatINR(s.income) : '—'}
+          trend={months.map((m) => m.income)}
+        />
+        <Metric
+          label={`Spent ${when}`}
           value={s ? Money.formatINR(s.expenses) : '—'}
           footnote={hasBudget && totalPlanned !== undefined ? `of ${Money.formatINR(totalPlanned)} planned` : undefined}
           trend={months.map((m) => m.expenses)}
         />
         <Metric
-          label="Income this month"
-          value={s ? Money.formatINR(s.income) : '—'}
-          trend={months.map((m) => m.income)}
-        />
-        <Metric
-          label="Saved this month"
+          label={`Saved ${when}`}
           value={s ? Money.formatINR(s.saved) : '—'}
-          // Saved = moved into the accounts marked as savings; left over = income not spent.
-          footnote={
-            s === undefined
-              ? undefined
-              : [s.savingsRate === null ? null : `${Math.round(s.savingsRate * 100)}% of income`, `${compact(s.leftOver)} left over`]
-                  .filter(Boolean)
-                  .join(' · ')
-          }
+          // Saved = moved into the accounts marked ✓ Savings.
+          footnote={s?.savingsRate == null ? undefined : `${Math.round(s.savingsRate * 100)}% of income`}
         />
+        <Metric label={`Left ${when}`} value={s ? Money.formatINR(s.leftOver) : '—'} footnote="Income − spent − saved" />
         <Metric
-          label="Net worth"
+          label={isCurrent ? 'Net worth' : `Net worth, end of ${monthLabel(month)}`}
           // From net_worth_by_month: accounts marked ✓ Savings minus debts. The
           // salary and spending accounts are never part of it.
           value={
@@ -139,7 +142,7 @@ export default function FinanceScreen() {
               : '—'
           }
           trend={(worthTrend.data ?? []).map((p) => p.netWorth)}
-          {...netWorthChange(worthTrend.data ?? [])}
+          {...netWorthChange(worthTrend.data ?? [], when)}
           footnote="Savings & investments minus debts"
         />
       </Grid>
@@ -147,7 +150,7 @@ export default function FinanceScreen() {
       <Grid columns={2}>
         <Card style={styles.panel}>
           <SectionHead
-            title="This month by category"
+            title={isCurrent ? 'This month by category' : `${monthLabel(month)} by category`}
             trailing={
               <Button
                 label={hasBudget ? 'Budget →' : 'Set a budget →'}
@@ -161,13 +164,13 @@ export default function FinanceScreen() {
             <LoadingState label="Adding up…" />
           ) : spend.length === 0 ? (
             <Text variant="secondary" color="textSecondary" style={styles.empty}>
-              No spending recorded this month.
+              No spending recorded {when}.
             </Text>
           ) : (
             <DonutChart
               slices={spend.map((c) => ({ label: c.name, value: c.amount, target: plannedById.get(c.categoryId) }))}
-              centreLabel="spent this month"
-              accessibilityLabel={`Spending this month by category. Largest: ${spend[0]!.name}, ${inr(spend[0]!.amount)}.`}
+              centreLabel={`spent ${when}`}
+              accessibilityLabel={`Spending ${when} by category. Largest: ${spend[0]!.name}, ${inr(spend[0]!.amount)}.`}
             />
           )}
           {spend.some((c) => {
@@ -186,7 +189,7 @@ export default function FinanceScreen() {
             <ColumnChart
               columns={months.map((m) => ({ label: monthLabel(m.month), title: monthLabel(m.month), value: m.expenses }))}
               format={compact}
-              accessibilityLabel={`Spending per month for the last ${months.length} months; this month ${inr(months[months.length - 1]!.expenses)}.`}
+              accessibilityLabel={`Spending per month for the last ${months.length} months; ${when} ${inr(months[months.length - 1]!.expenses)}.`}
             />
           ) : (
             <Text variant="secondary" color="textSecondary" style={styles.empty}>
@@ -198,7 +201,7 @@ export default function FinanceScreen() {
 
       <Grid columns={2}>
         <Card style={styles.list}>
-          <SectionHead title="Accounts" />
+          <SectionHead title={isCurrent ? 'Accounts' : 'Accounts today'} />
           {balances.isPending ? (
             <LoadingState label="Calculating balances…" />
           ) : balances.isError ? (
@@ -251,13 +254,13 @@ export default function FinanceScreen() {
 }
 
 /** Change in month-end net worth since last month, as a Metric delta. */
-function netWorthChange(points: readonly { netWorth: Money.Paise }[]) {
+function netWorthChange(points: readonly { netWorth: Money.Paise }[], when: string) {
   if (points.length < 2) return {};
   const change = Money.subtract(points[points.length - 1]!.netWorth, points[points.length - 2]!.netWorth);
-  if (Money.isZero(change)) return { delta: 'no change this month', deltaTone: 'flat' as const };
+  if (Money.isZero(change)) return { delta: `no change ${when}`, deltaTone: 'flat' as const };
   const up = Money.isPositive(change);
   return {
-    delta: `${up ? '▲ +' : '▼ −'}${Money.formatCompactINR(Money.abs(change))} this month`,
+    delta: `${up ? '▲ +' : '▼ −'}${Money.formatCompactINR(Money.abs(change))} ${when}`,
     deltaTone: up ? ('up' as const) : ('down' as const),
   };
 }
