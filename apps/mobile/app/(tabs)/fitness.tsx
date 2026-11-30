@@ -24,7 +24,7 @@ import {
   DateField,
   isValidDate,
 } from '@/components/ui';
-import { useColors } from '@/design/theme';
+import { useColors, useLayout } from '@/design/theme';
 import { fontFamily, radius, space } from '@/design/tokens';
 import { ACTIVITY_LABELS, dayLabel, kg, setsLine, shortDay, volumeLabel } from '@/lib/fitness-format';
 import {
@@ -101,6 +101,7 @@ export default function FitnessScreen() {
   const [chooser, setChooser] = useState<'closed' | 'open' | 'conditioning'>('closed');
   const [logDate, setLogDate] = useState(today);
   const colors = useColors();
+  const { isMobile } = useLayout();
 
   if (week.isPending) {
     return (
@@ -259,8 +260,8 @@ export default function FitnessScreen() {
               <Ring
                 tone="hero"
                 value={summary.done / summary.planned}
-                size={112}
-                thickness={10}
+                size={isMobile ? 84 : 112}
+                thickness={isMobile ? 8 : 10}
                 caption={`${summary.done}/${summary.planned}`}
                 accessibilityLabel={`${summary.done} of ${summary.planned} planned sessions done this week`}
               />

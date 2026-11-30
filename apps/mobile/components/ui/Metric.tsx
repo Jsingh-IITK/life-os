@@ -80,7 +80,8 @@ export function Metric({ label, value, delta, deltaTone = 'flat', estimate, foot
 const NATIVE = Platform.OS !== 'web';
 
 const styles = StyleSheet.create({
-  card: { gap: space[1], minWidth: 0 },
+  // Fills its grid cell, so tiles in one row share a height.
+  card: { gap: space[1], minWidth: 0, flexGrow: 1 },
   labelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: space[2] },
   valueRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: space[2] },
   value: { flexShrink: 0 },

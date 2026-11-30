@@ -21,7 +21,7 @@ import {
   SectionHead,
   Text,
 } from '@/components/ui';
-import { useColors } from '@/design/theme';
+import { useColors, useLayout } from '@/design/theme';
 import { fontFamily, space } from '@/design/tokens';
 import { amountTone, signedAmount, transactionMeta, transactionTitle } from '@/lib/format';
 import { useEmergencyFund, useHasChartOfAccounts } from '@/lib/queries/accounts';
@@ -53,6 +53,7 @@ const compact = (paise: number) => Money.formatCompactINR(Money.paise(Math.round
 export default function HomeScreen() {
   const router = useRouter();
   const colors = useColors();
+  const { isMobile } = useLayout();
   const month = monthKey();
   const today = localDateISO();
   const profile = useProfile();
@@ -180,10 +181,12 @@ export default function HomeScreen() {
 
   // One line, only from figures that exist.
   const line = [
+    // The overall total, the same figure the ring shows: one category over and
+    // others under is not "over the plan".
     hasBudget && b
-      ? b.totalOverspend > 0
-        ? `${Money.formatINR(b.totalOverspend)} over this month's plan`
-        : `${Money.formatINR(b.totalRemaining)} left to spend this month`
+      ? Money.compare(b.totalActual, b.totalPlanned) > 0
+        ? `${Money.formatINR(Money.subtract(b.totalActual, b.totalPlanned))} over this month's plan`
+        : `${Money.formatINR(Money.subtract(b.totalPlanned, b.totalActual))} left of your ${Money.formatCompactINR(b.totalPlanned)} plan`
       : null,
     w && w.planned > 0
       ? w.remaining > 0
@@ -234,8 +237,8 @@ export default function HomeScreen() {
             <View style={styles.ringWrap}>
               <Ring
                 value={b.utilisation}
-                size={112}
-                thickness={10}
+                size={isMobile ? 84 : 112}
+                thickness={isMobile ? 8 : 10}
                 caption={`${Math.round(b.utilisation * 100)}%`}
                 accessibilityLabel={`${Math.round(b.utilisation * 100)}% of this month's budget used`}
                 tone="hero"

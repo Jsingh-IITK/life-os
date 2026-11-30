@@ -48,43 +48,44 @@ export function HeroCard({ eyebrow, title, body, aside, children }: HeroCardProp
           <Rect x="0" y="0" width="100%" height="100%" fill="url(#hero)" />
         </Svg>
       ) : null}
-      <View style={styles.main}>
-        {eyebrow ? (
-          <Text variant="caption" color="onHeroSecondary" style={styles.eyebrow}>
-            {eyebrow}
+      {/* Phone: the aside (a ring, a chip) sits beside the title so the card
+          stays short; the actions get the full width underneath. */}
+      <View style={isMobile ? styles.topRowMobile : styles.topRowDesktop}>
+        <View style={styles.main}>
+          {eyebrow ? (
+            <Text variant="caption" color="onHeroSecondary" style={styles.eyebrow}>
+              {eyebrow}
+            </Text>
+          ) : null}
+          <Text color="onHero" style={isMobile ? styles.titleMobile : styles.titleDesktop}>
+            {title}
           </Text>
-        ) : null}
-        <Text color="onHero" style={isMobile ? styles.titleMobile : styles.titleDesktop}>
-          {title}
-        </Text>
-        {body ? (
-          <Text variant="body" color="onHeroSecondary" style={styles.body}>
-            {body}
-          </Text>
-        ) : null}
-        {children ? <View style={styles.actions}>{children}</View> : null}
+          {body ? (
+            <Text variant="body" color="onHeroSecondary" style={styles.body}>
+              {body}
+            </Text>
+          ) : null}
+          {children && !isMobile ? <View style={styles.actions}>{children}</View> : null}
+        </View>
+        {aside ? <View style={isMobile ? styles.asideMobile : styles.aside}>{aside}</View> : null}
       </View>
-      {aside ? <View style={isMobile ? styles.asideMobile : styles.aside}>{aside}</View> : null}
+      {children && isMobile ? <View style={styles.actions}>{children}</View> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   card: { borderRadius: radius.xl, gap: space[5], overflow: 'hidden' },
-  cardDesktop: {
-    paddingVertical: 28,
-    paddingHorizontal: 32,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  cardMobile: { padding: space[5], flexDirection: 'column' },
-  main: { gap: space[2], flexShrink: 1, minWidth: 0 },
+  cardDesktop: { paddingVertical: 28, paddingHorizontal: 32 },
+  cardMobile: { padding: space[5], gap: space[4] },
+  topRowDesktop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[5] },
+  topRowMobile: { flexDirection: 'row', alignItems: 'flex-start', gap: space[3] },
+  main: { gap: space[2], flexShrink: 1, flexGrow: 1, minWidth: 0 },
   eyebrow: { fontFamily: typography.cardHeading.fontFamily, letterSpacing: 0.8, textTransform: 'uppercase' },
   titleDesktop: { ...typography.display, letterSpacing: -0.8 },
-  titleMobile: { fontSize: 24, lineHeight: 30, fontFamily: typography.display.fontFamily, letterSpacing: -0.5 },
+  titleMobile: { fontSize: 22, lineHeight: 28, fontFamily: typography.display.fontFamily, letterSpacing: -0.5 },
   body: { lineHeight: 21, maxWidth: 520 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2], marginTop: space[2] },
   aside: { alignItems: 'flex-end' },
-  asideMobile: { alignItems: 'flex-start' },
+  asideMobile: { alignItems: 'center', flexShrink: 0 },
 });
