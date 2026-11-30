@@ -1,4 +1,4 @@
-import { Goals, Money } from '@life-os/finance-core';
+import { Budgets, Goals, Money } from '@life-os/finance-core';
 import { useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
@@ -161,12 +161,28 @@ export default function HomeScreen() {
   })();
 
   // One line, only from figures that exist.
-  const line = [
+  // Pace against the plan, from finance-core: where the month ends at this
+  // rate and what is left per day. Calendar facts only are computed here.
+  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const pace =
     hasBudget && b
-      ? b.totalOverspend > 0
-        ? `${Money.formatINR(b.totalOverspend)} over this month's plan`
-        : `${Money.formatINR(b.totalRemaining)} left to spend this month`
-      : null,
+      ? Budgets.pace({ spent: b.totalActual, planned: b.totalPlanned, dayOfMonth: now.getDate(), daysInMonth })
+      : null;
+  const compactINR = (p: Money.Paise) => Money.formatCompactINR(p);
+  const paceLine = !pace
+    ? null
+    : pace.status === 'over_budget'
+      ? `${Money.formatINR(b!.totalOverspend)} over this month's plan`
+      : pace.status === 'too_fast'
+        ? `Spending fast: on pace for ${compactINR(pace.projected)} of ${compactINR(b!.totalPlanned)}`
+        : `On pace for ${compactINR(pace.projected)} of ${compactINR(b!.totalPlanned)}`;
+  const perDayLine =
+    pace && pace.perDay !== null && pace.status !== 'over_budget'
+      ? `${Money.formatINR(pace.perDay)} a day left for ${pace.daysLeft} day${pace.daysLeft === 1 ? '' : 's'}`
+      : null;
+
+  const line = [
+    paceLine,
     w && w.planned > 0
       ? w.remaining > 0
         ? `${w.remaining} session${w.remaining === 1 ? '' : 's'} to go this week`
@@ -363,6 +379,11 @@ export default function HomeScreen() {
                 max={7}
                 accessibilityLabel={`Budget against spending by category${b ? `: ${Money.formatINR(b.totalActual)} spent of ${Money.formatINR(b.totalPlanned)} planned` : ''}.`}
               />
+              {perDayLine ? (
+                <Text variant="secondary" style={styles.strong}>
+                  {perDayLine}
+                </Text>
+              ) : null}
               <Text variant="caption" color="textSecondary">
                 Bar = so far · tick = plan · ▲ = over · ✓ = goal met
               </Text>
