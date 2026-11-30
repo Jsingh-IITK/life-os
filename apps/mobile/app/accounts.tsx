@@ -130,7 +130,11 @@ export default function AccountsScreen() {
           <Card key={cls} style={styles.panel}>
             <SectionHead
               title={CLASS_LABEL[cls]}
-              subtitle={cls === 'ASSET' ? 'Money moved into an account marked ✓ Savings counts as saved.' : undefined}
+              subtitle={
+                cls === 'ASSET'
+                  ? 'Accounts marked ✓ Savings make up your net worth, and money moved into them counts as saved.'
+                  : undefined
+              }
             />
             {inGroup.map((account) => (
               <AccountRow

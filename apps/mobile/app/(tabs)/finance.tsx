@@ -18,7 +18,7 @@ import {
 } from '@/components/ui';
 import { space } from '@/design/tokens';
 import { amountTone, signedAmount, transactionMeta, transactionTitle } from '@/lib/format';
-import { netWorth, useAccountBalances, useHasChartOfAccounts, useOnboard, type AccountBalance } from '@/lib/queries/accounts';
+import { useAccountBalances, useHasChartOfAccounts, useOnboard, type AccountBalance } from '@/lib/queries/accounts';
 import { monthKey, useBudget } from '@/lib/queries/budgets';
 import { useCategorySpend, useMonthSummaries, useMonthSummary, useNetWorthTrend } from '@/lib/queries/summary';
 import { useTransactions } from '@/lib/queries/transactions';
@@ -88,7 +88,6 @@ export default function FinanceScreen() {
   }
 
   const rows = balances.data ?? [];
-  const worth = netWorth(rows);
   const s = summary.data;
   const months = trend.data ?? [];
   const plannedById = new Map((budget.data?.summary.allocations ?? []).map((a) => [a.categoryId, a.planned]));
@@ -132,10 +131,16 @@ export default function FinanceScreen() {
         />
         <Metric
           label="Net worth"
-          value={balances.isSuccess ? Money.formatINR(worth) : '—'}
+          // From net_worth_by_month: accounts marked ✓ Savings minus debts. The
+          // salary and spending accounts are never part of it.
+          value={
+            worthTrend.isSuccess
+              ? Money.formatINR(worthTrend.data.length > 0 ? worthTrend.data[worthTrend.data.length - 1]!.netWorth : Money.paise(0))
+              : '—'
+          }
           trend={(worthTrend.data ?? []).map((p) => p.netWorth)}
           {...netWorthChange(worthTrend.data ?? [])}
-          footnote="Assets minus liabilities"
+          footnote="Savings & investments minus debts"
         />
       </Grid>
 

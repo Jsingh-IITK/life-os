@@ -80,21 +80,8 @@ export function useAccountBalances() {
   });
 }
 
-/** Sum of balances for one account class. */
-export function totalFor(balances: readonly AccountBalance[], cls: AccountClass): Money.Paise {
-  return Money.sum(balances.filter((b) => b.accountClass === cls).map((b) => b.balance));
-}
-
-/**
- * Net worth: assets minus liabilities.
- *
- * Both are natural balances, so a liability with money owed is positive and
- * must be subtracted. Summing raw posting amounts instead would silently get
- * the sign wrong.
- */
-export function netWorth(balances: readonly AccountBalance[]): Money.Paise {
-  return Money.subtract(totalFor(balances, 'ASSET'), totalFor(balances, 'LIABILITY'));
-}
+// Net worth is not computed here: it comes from the net_worth_by_month view
+// (accounts marked ✓ Savings minus debts), so every screen shows one figure.
 
 export interface OnboardOptions {
   bankName?: string;
