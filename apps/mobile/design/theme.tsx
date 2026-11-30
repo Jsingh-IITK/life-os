@@ -8,19 +8,24 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { useColorScheme as useSystemColorScheme, useWindowDimensions } from 'react-native';
+import { Platform, useColorScheme as useSystemColorScheme, useWindowDimensions, type ViewStyle } from 'react-native';
 
 import {
   SIDEBAR_BREAKPOINT,
   breakpoint,
-  palette,
+  elevation,
+  palettes,
   type ColorScheme,
   type Colors,
+  type ThemeStyle,
 } from './tokens';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
 
 const STORAGE_KEY = 'life-os.theme-mode';
+const STYLE_KEY = 'life-os.theme-style';
+
+export type { ThemeStyle };
 
 interface ThemeValue {
   /** What the user chose. */
@@ -29,6 +34,11 @@ interface ThemeValue {
   scheme: ColorScheme;
   colors: Colors;
   setMode: (mode: ThemeMode) => void;
+  /** Which palette: 'warm' (default) or 'volt'. Components read tokens, never this. */
+  style: ThemeStyle;
+  setStyle: (style: ThemeStyle) => void;
+  /** Card shadow for this look, or null where cards rely on borders (dark, Android). */
+  cardShadow: ViewStyle | null;
 }
 
 const ThemeContext = createContext<ThemeValue | null>(null);
@@ -36,6 +46,7 @@ const ThemeContext = createContext<ThemeValue | null>(null);
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const system = useSystemColorScheme() ?? 'light';
   const [mode, setModeState] = useState<ThemeMode>('system');
+  const [style, setStyleState] = useState<ThemeStyle>('warm');
 
   // Restore the saved preference. Until it loads, 'system' is the correct
   // assumption rather than a guess, so there is no wrong-theme flash for
@@ -51,6 +62,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       .catch(() => {
         // A theme preference is not worth failing over.
       });
+    // Same rules as mode; an unknown stored value means Warm.
+    void AsyncStorage.getItem(STYLE_KEY)
+      .then((stored) => {
+        if (active && stored === 'volt') setStyleState('volt');
+      })
+      .catch(() => {});
     return () => {
       active = false;
     };
@@ -63,13 +80,23 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     void AsyncStorage.setItem(STORAGE_KEY, next).catch(() => {});
   }, []);
 
+  const setStyle = useCallback((next: ThemeStyle) => {
+    setStyleState(next);
+    void AsyncStorage.setItem(STYLE_KEY, next).catch(() => {});
+  }, []);
+
   // In system mode this tracks the OS live — useSystemColorScheme re-renders
   // on change, so no reload is involved.
   const scheme: ColorScheme = mode === 'system' ? system : mode;
 
+  // Light themes get a soft card shadow; dark relies on surfaces and borders.
+  // Android draws elevation shadows harshly, so it keeps borders only.
+  const cardShadow: ViewStyle | null =
+    scheme === 'light' && Platform.OS !== 'android' ? (style === 'volt' ? elevation.cardVolt : elevation.card) : null;
+
   const value = useMemo<ThemeValue>(
-    () => ({ mode, scheme, colors: palette[scheme], setMode }),
-    [mode, scheme, setMode],
+    () => ({ mode, scheme, colors: palettes[style][scheme], setMode, style, setStyle, cardShadow }),
+    [mode, scheme, setMode, style, setStyle, cardShadow],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

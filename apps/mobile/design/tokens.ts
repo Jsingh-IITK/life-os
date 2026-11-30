@@ -6,7 +6,7 @@
  * instead of needing a light and a dark variant.
  */
 
-export const palette = {
+const warm = {
   light: {
     backgroundPrimary: '#F7F4ED',
     backgroundSecondary: '#F0EEE6',
@@ -26,6 +26,13 @@ export const palette = {
     info: '#6687A1',
     /** Text that sits on brandPrimary. */
     onBrand: '#FFFFFF',
+    // Hero card: Warm is a flat brandSubtle fill (heroStart === heroEnd).
+    heroStart: '#E8EBDD',
+    heroEnd: '#E8EBDD',
+    onHero: '#252820',
+    onHeroSecondary: '#66695F',
+    /** Fill behind the active nav icon. Warm has none. */
+    navActiveFill: 'transparent',
   },
   dark: {
     backgroundPrimary: '#191B19',
@@ -46,11 +53,81 @@ export const palette = {
     info: '#89AAC3',
     // Dark brand is a light sage, so text on it must be dark to stay legible.
     onBrand: '#191B19',
+    heroStart: '#303A2C',
+    heroEnd: '#303A2C',
+    onHero: '#F2F0E9',
+    onHeroSecondary: '#B5B8AE',
+    navActiveFill: 'transparent',
   },
 } as const;
 
+
+/**
+ * Volt (docs/design/VOLT_THEME.md): near-black, electric lime and violet.
+ * In light, main buttons are near-black with lime text; in dark, lime with
+ * black text. brandSecondary lime on a light background is for fills and
+ * icons only, never text.
+ */
+const volt = {
+  light: {
+    backgroundPrimary: '#F2F4EC',
+    backgroundSecondary: '#E6E9DD',
+    surfacePrimary: '#FFFFFF',
+    surfaceSecondary: '#ECEFE3',
+    surfaceElevated: '#FFFFFF',
+    textPrimary: '#11140F',
+    textSecondary: '#4E5447',
+    textMuted: '#6B7163',
+    borderPrimary: '#D9DDCF',
+    brandPrimary: '#11140F',
+    brandSecondary: '#C6F432',
+    brandSubtle: '#E9F8C2',
+    success: '#2F7D32',
+    warning: '#9A6400',
+    danger: '#C0392B',
+    info: '#2659C0',
+    onBrand: '#C6F432',
+    heroStart: '#11140F',
+    heroEnd: '#26301A',
+    onHero: '#F4FFE0',
+    onHeroSecondary: '#C6F432',
+    navActiveFill: '#C6F432',
+  },
+  dark: {
+    backgroundPrimary: '#0B0D0A',
+    backgroundSecondary: '#050605',
+    surfacePrimary: '#151913',
+    surfaceSecondary: '#1E241B',
+    surfaceElevated: '#232A20',
+    textPrimary: '#F2F7EA',
+    textSecondary: '#A9B39E',
+    textMuted: '#7E8875',
+    borderPrimary: '#273022',
+    brandPrimary: '#C6F432',
+    brandSecondary: '#8B7CFF',
+    brandSubtle: '#1F2A12',
+    success: '#7DDB6A',
+    warning: '#FFC24B',
+    danger: '#FF7A6B',
+    info: '#7EB2FF',
+    onBrand: '#0B0D0A',
+    heroStart: '#C6F432',
+    heroEnd: '#7FE07A',
+    onHero: '#0B0D0A',
+    onHeroSecondary: '#26301A',
+    navActiveFill: '#8B7CFF',
+  },
+} as const;
+
+export type ThemeStyle = 'warm' | 'volt';
+
+export const palettes = { warm, volt } as const;
+
+/** The original palette, kept so existing imports keep working. */
+export const palette = palettes.warm;
+
 export type ColorScheme = 'light' | 'dark';
-export type ColorToken = keyof (typeof palette)['light'];
+export type ColorToken = keyof (typeof warm)['light'];
 // Widened to string: the two palettes share keys but not literal values, so a
 // literal-typed alias makes one palette unassignable to the other.
 export type Colors = Record<ColorToken, string>;
@@ -133,6 +210,13 @@ export const duration = {
 export const MIN_TOUCH_TARGET = 44;
 
 export const elevation = {
+  /** Volt light's card shadow: the same shape, its own ink. */
+  cardVolt: {
+    shadowColor: '#11140F',
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 2 },
+  },
   /** Light theme only: dark relies on surface contrast and borders instead. */
   card: {
     shadowColor: '#2A2A20',

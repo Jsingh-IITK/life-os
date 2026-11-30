@@ -1,7 +1,7 @@
-import { Platform, StyleSheet, View, type ViewProps } from 'react-native';
+import { StyleSheet, View, type ViewProps } from 'react-native';
 
 import { useColors, useTheme } from '@/design/theme';
-import { elevation, radius, space } from '@/design/tokens';
+import { radius, space } from '@/design/tokens';
 
 export type CardVariant = 'standard' | 'metric' | 'insight' | 'empty';
 
@@ -12,7 +12,7 @@ export interface CardProps extends ViewProps {
 
 export function Card({ variant = 'standard', padded = true, style, ...rest }: CardProps) {
   const colors = useColors();
-  const { scheme } = useTheme();
+  const { cardShadow } = useTheme();
 
   const background =
     variant === 'insight'
@@ -32,7 +32,7 @@ export function Card({ variant = 'standard', padded = true, style, ...rest }: Ca
         },
         // Borders are the primary separation mechanism; the light theme adds a
         // restrained shadow, dark relies on surface contrast alone.
-        scheme === 'light' && Platform.OS !== 'android' ? elevation.card : null,
+        cardShadow,
         style,
       ]}
       {...rest}
