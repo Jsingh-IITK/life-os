@@ -1,10 +1,10 @@
 import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
-import { Platform, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { Badge, Button, Card, Screen, Text } from '@/components/ui';
-import { useTheme, type ThemeMode } from '@/design/theme';
-import { radius, space } from '@/design/tokens';
+import { useTheme, type ThemeMode, type ThemeStyle } from '@/design/theme';
+import { MIN_TOUCH_TARGET, palettes, radius, space } from '@/design/tokens';
 import { useRouter } from 'expo-router';
 
 import { useSession } from '@/lib/auth/session';
@@ -12,14 +12,21 @@ import { supabase } from '@/lib/supabase';
 
 const MODES: { value: ThemeMode; label: string; hint: string }[] = [
   { value: 'system', label: 'System', hint: 'Follow your device' },
-  { value: 'light', label: 'Light', hint: 'Warm ivory' },
-  { value: 'dark', label: 'Dark', hint: 'Charcoal' },
+  { value: 'light', label: 'Light', hint: 'Always light' },
+  { value: 'dark', label: 'Dark', hint: 'Always dark' },
+];
+
+const STYLES: { value: ThemeStyle; label: string; hint: string }[] = [
+  { value: 'warm', label: 'Warm', hint: 'Sage and ivory' },
+  { value: 'volt', label: 'Volt', hint: 'Black, lime and violet' },
 ];
 
 export default function SettingsScreen() {
   const router = useRouter();
   const { session } = useSession();
-  const { mode, scheme, setMode, colors } = useTheme();
+  // The switcher is the one place that reads the chosen style; every other
+  // component gets its look from tokens.
+  const { mode, scheme, setMode, colors, style, setStyle } = useTheme();
 
   return (
     <Screen title="Settings" subtitle="Account, appearance and preferences.">
@@ -29,6 +36,47 @@ export default function SettingsScreen() {
           Applies immediately and is remembered on this device.
         </Text>
 
+        <Text variant="secondary" style={styles.rowLabel}>
+          Style
+        </Text>
+        <View style={styles.modes} accessibilityRole="radiogroup">
+          {STYLES.map((option) => {
+            const selected = style === option.value;
+            const p = palettes[option.value][scheme];
+            return (
+              <Pressable
+                key={option.value}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: selected }}
+                aria-checked={selected}
+                accessibilityLabel={`${option.label} style${selected ? ', selected' : ''}`}
+                onPress={() => setStyle(option.value)}
+                style={[
+                  styles.styleCard,
+                  {
+                    borderColor: selected ? colors.brandPrimary : colors.borderPrimary,
+                    borderWidth: selected ? 2 : 1,
+                    backgroundColor: colors.surfacePrimary,
+                  },
+                ]}>
+                {/* Background, surface, brand, accent of that style in the current mode. */}
+                <View style={[styles.swatches, { borderColor: colors.borderPrimary }]}>
+                  {[p.backgroundPrimary, p.surfacePrimary, p.brandPrimary, p.brandSecondary].map((c, i) => (
+                    <View key={i} style={[styles.swatch, { backgroundColor: c }]} />
+                  ))}
+                </View>
+                <Text variant="cardHeading">{option.label}</Text>
+                <Text variant="caption" color="textSecondary">
+                  {selected ? '✓ Selected' : option.hint}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <Text variant="secondary" style={styles.rowLabel}>
+          Mode
+        </Text>
         <View style={styles.modes} accessibilityRole="radiogroup">
           {MODES.map((option) => {
             const selected = mode === option.value;
@@ -128,6 +176,16 @@ const styles = StyleSheet.create({
     gap: space[1],
     minWidth: 110,
   },
+  rowLabel: { fontWeight: '600' },
+  styleCard: {
+    borderRadius: radius.md,
+    padding: space[3],
+    gap: space[1],
+    minWidth: 150,
+    minHeight: MIN_TOUCH_TARGET,
+  },
+  swatches: { flexDirection: 'row', height: 24, borderRadius: radius.sm, overflow: 'hidden', borderWidth: 1, marginBottom: space[1] },
+  swatch: { flex: 1 },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2] },
   signOut: { alignSelf: 'flex-start' },
 });

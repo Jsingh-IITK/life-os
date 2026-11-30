@@ -589,6 +589,55 @@ try {
   await page.waitForTimeout(2500);
   record('theme preference survives a reload', await hasBg(DARK_CANVAS));
 
+  // Volt style (docs/design/VOLT_THEME.md): Style and Mode switch together,
+  // with no reload, and the choice survives one. Checked on Home's canvas.
+  const VOLT_DARK = 'rgb(11, 13, 10)'; // #0B0D0A
+  const VOLT_LIGHT = 'rgb(242, 244, 236)'; // #F2F4EC
+  // Visible elements only: screens visited earlier stay mounted but paused in
+  // the background and keep their old colours until they are shown again.
+  const visibleBg = (rgb) =>
+    page.evaluate(
+      (want) =>
+        [...document.querySelectorAll('*')].some((el) => {
+          if (getComputedStyle(el).backgroundColor !== want) return false;
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.height > 0 && el.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true }) !== false && !el.closest('[inert], [aria-hidden="true"]');
+        }),
+      rgb,
+    );
+  const onHome = async () => {
+    await page.getByRole('link', { name: 'Home' }).first().click().catch(() => {});
+    await page.waitForTimeout(1200);
+  };
+  const onSettings = async () => {
+    await page.getByRole('link', { name: 'Settings' }).first().click().catch(() => {});
+    await page.waitForTimeout(900);
+  };
+  await onSettings();
+  await page.evaluate(() => { window.__noReload = true; });
+  await page.getByLabel('Volt style', { exact: false }).click();
+  await page.waitForTimeout(600);
+  await onHome();
+  record('Volt dark paints its near-black canvas on Home', (await visibleBg(VOLT_DARK)) && !(await visibleBg(DARK_CANVAS)));
+
+  await onSettings();
+  await page.getByLabel('Light theme', { exact: false }).click();
+  await page.waitForTimeout(600);
+  await onHome();
+  record('Volt light paints its canvas on Home', (await visibleBg(VOLT_LIGHT)) && !(await visibleBg(LIGHT_CANVAS)));
+  record('switching style does not reload the page', await page.evaluate(() => window.__noReload === true));
+
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForTimeout(2500);
+  record('Volt survives a reload', await hasBg(VOLT_LIGHT));
+
+  // Back to Warm, dark: the state the checks below were written for.
+  await onSettings();
+  await page.getByLabel('Warm style', { exact: false }).click();
+  await page.getByLabel('Dark theme', { exact: false }).click();
+  await page.waitForTimeout(600);
+  record('Warm is restored', await hasBg(DARK_CANVAS));
+
   // --- responsive ----------------------------------------------------------
   const seesSidebar = () =>
     page.getByText('Your life, in one place').isVisible().catch(() => false);

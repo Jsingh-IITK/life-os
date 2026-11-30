@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NAV_ROUTES } from '@/components/nav/routes';
 import { Text } from '@/components/ui/Text';
 import { useColors } from '@/design/theme';
-import { MIN_TOUCH_TARGET, radius, space } from '@/design/tokens';
+import { MIN_TOUCH_TARGET, radius, space, type Colors } from '@/design/tokens';
 
 /**
  * Props are derived from the navigator rather than imported from
@@ -54,11 +54,11 @@ export function BottomNav({ state, navigateToTab }: TabBarProps) {
             <View
               style={[
                 styles.iconWrap,
-                { backgroundColor: active ? colors.brandSubtle : 'transparent' },
+                { backgroundColor: active ? activeFill(colors) : 'transparent' },
               ]}>
               <SymbolView
                 name={config.icon}
-                tintColor={active ? colors.brandPrimary : colors.textMuted}
+                tintColor={active ? colors.onNavActive : colors.textMuted}
                 size={22}
               />
             </View>
@@ -71,6 +71,9 @@ export function BottomNav({ state, navigateToTab }: TabBarProps) {
     </View>
   );
 }
+
+/** The palette's filled pill, or Warm's subtle tint where there is no fill. */
+const activeFill = (c: Colors) => (c.navActiveFill === 'transparent' ? c.brandSubtle : c.navActiveFill);
 
 const styles = StyleSheet.create({
   bar: { flexDirection: 'row', borderTopWidth: 1, paddingTop: space[2] },

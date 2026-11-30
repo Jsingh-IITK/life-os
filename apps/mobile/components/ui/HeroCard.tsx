@@ -1,4 +1,5 @@
 import { StyleSheet, View } from 'react-native';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { Text } from '@/components/ui/Text';
 import { useColors, useLayout } from '@/design/theme';
@@ -23,23 +24,41 @@ export interface HeroCardProps {
 export function HeroCard({ eyebrow, title, body, aside, children }: HeroCardProps) {
   const colors = useColors();
   const { isMobile } = useLayout();
+  // A gradient only when the palette asks for one; equal stops mean a flat
+  // fill, which is exactly how Warm has always looked.
+  const gradient = colors.heroStart !== colors.heroEnd;
 
   return (
     <View
       style={[
         styles.card,
-        { backgroundColor: colors.brandSubtle },
+        { backgroundColor: colors.heroStart },
         isMobile ? styles.cardMobile : styles.cardDesktop,
       ]}>
+      {gradient ? (
+        // 135°: top-left to bottom-right. react-native-svg rather than a
+        // gradient package: it is already in the app, so no new native build.
+        <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" pointerEvents="none" preserveAspectRatio="none">
+          <Defs>
+            <LinearGradient id="hero" x1="0" y1="0" x2="1" y2="1">
+              <Stop offset="0" stopColor={colors.heroStart} />
+              <Stop offset="1" stopColor={colors.heroEnd} />
+            </LinearGradient>
+          </Defs>
+          <Rect x="0" y="0" width="100%" height="100%" fill="url(#hero)" />
+        </Svg>
+      ) : null}
       <View style={styles.main}>
         {eyebrow ? (
-          <Text variant="caption" color="textSecondary" style={styles.eyebrow}>
+          <Text variant="caption" color="onHeroSecondary" style={styles.eyebrow}>
             {eyebrow}
           </Text>
         ) : null}
-        <Text style={isMobile ? styles.titleMobile : styles.titleDesktop}>{title}</Text>
+        <Text color="onHero" style={isMobile ? styles.titleMobile : styles.titleDesktop}>
+          {title}
+        </Text>
         {body ? (
-          <Text variant="body" color="textSecondary" style={styles.body}>
+          <Text variant="body" color="onHeroSecondary" style={styles.body}>
             {body}
           </Text>
         ) : null}
@@ -51,7 +70,7 @@ export function HeroCard({ eyebrow, title, body, aside, children }: HeroCardProp
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: radius.xl, gap: space[5] },
+  card: { borderRadius: radius.xl, gap: space[5], overflow: 'hidden' },
   cardDesktop: {
     paddingVertical: 28,
     paddingHorizontal: 32,

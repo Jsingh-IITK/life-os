@@ -33,6 +33,12 @@ const warm = {
     onHeroSecondary: '#66695F',
     /** Fill behind the active nav icon. Warm has none. */
     navActiveFill: 'transparent',
+    /** Icon on the active nav item. */
+    onNavActive: '#687C53',
+    /** Button and ring on the hero, the hero button's text, and the ring's track. */
+    heroAccent: '#687C53',
+    onHeroAccent: '#FFFFFF',
+    heroTrack: '#F3F1EA',
   },
   dark: {
     backgroundPrimary: '#191B19',
@@ -58,6 +64,10 @@ const warm = {
     onHero: '#F2F0E9',
     onHeroSecondary: '#B5B8AE',
     navActiveFill: 'transparent',
+    onNavActive: '#A6B88A',
+    heroAccent: '#A6B88A',
+    onHeroAccent: '#191B19',
+    heroTrack: '#2C302C',
   },
 } as const;
 
@@ -92,6 +102,10 @@ const volt = {
     onHero: '#F4FFE0',
     onHeroSecondary: '#C6F432',
     navActiveFill: '#C6F432',
+    onNavActive: '#11140F',
+    heroAccent: '#C6F432',
+    onHeroAccent: '#11140F',
+    heroTrack: '#26301A',
   },
   dark: {
     backgroundPrimary: '#0B0D0A',
@@ -116,6 +130,10 @@ const volt = {
     onHero: '#0B0D0A',
     onHeroSecondary: '#26301A',
     navActiveFill: '#8B7CFF',
+    onNavActive: '#0B0D0A',
+    heroAccent: '#0B0D0A',
+    onHeroAccent: '#C6F432',
+    heroTrack: '#9BC72A',
   },
 } as const;
 

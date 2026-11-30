@@ -203,6 +203,7 @@ export default function HomeScreen() {
       return (
         <Button
           pill
+          variant="hero"
           label={label}
           loading={start.isPending}
           onPress={() =>
@@ -217,7 +218,7 @@ export default function HomeScreen() {
       );
     }
     if ((todayDay.kind === 'striking' || todayDay.kind === 'optional') && todayDay.status !== 'done') {
-      return <Button pill label="Log today's session →" onPress={() => router.push('/fitness')} />;
+      return <Button pill variant="hero" label="Log today's session →" onPress={() => router.push('/fitness')} />;
     }
     return null;
   })();
@@ -237,8 +238,9 @@ export default function HomeScreen() {
                 thickness={10}
                 caption={`${Math.round(b.utilisation * 100)}%`}
                 accessibilityLabel={`${Math.round(b.utilisation * 100)}% of this month's budget used`}
+                tone="hero"
               />
-              <Text variant="caption" color="textSecondary">
+              <Text variant="caption" color="onHeroSecondary">
                 of budget used
               </Text>
             </View>

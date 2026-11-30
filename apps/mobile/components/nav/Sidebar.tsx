@@ -77,7 +77,9 @@ function SidebarLink({ route, active }: { route: NavRoute; active: boolean }) {
           {
             // A subtle brand tint marks the active item, not a saturated block.
             backgroundColor: active
-              ? colors.brandSubtle
+              ? colors.navActiveFill === 'transparent'
+                ? colors.brandSubtle
+                : colors.navActiveFill
               : hovered
                 ? colors.surfaceSecondary
                 : 'transparent',
@@ -85,10 +87,10 @@ function SidebarLink({ route, active }: { route: NavRoute; active: boolean }) {
         ])}>
         <SymbolView
           name={route.icon}
-          tintColor={active ? colors.brandPrimary : colors.textSecondary}
+          tintColor={active ? colors.onNavActive : colors.textSecondary}
           size={20}
         />
-        <Text variant="body" color={active ? 'brandPrimary' : 'textSecondary'}>
+        <Text variant="body" color={active ? 'onNavActive' : 'textSecondary'}>
           {route.label}
         </Text>
       </Pressable>

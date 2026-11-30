@@ -200,6 +200,7 @@ export default function FitnessScreen() {
       return (
         <Button
           pill
+          variant="hero"
           label={label}
           loading={start.isPending}
           onPress={() =>
@@ -213,7 +214,7 @@ export default function FitnessScreen() {
       todayDay.status !== 'done' &&
       todayDay.status !== 'skipped'
     ) {
-      return <Button pill label="Log today's session →" onPress={() => setChooser('conditioning')} />;
+      return <Button pill variant="hero" label="Log today's session →" onPress={() => setChooser('conditioning')} />;
     }
     return null;
   })();
@@ -256,13 +257,14 @@ export default function FitnessScreen() {
           summary.planned > 0 ? (
             <View style={styles.ringWrap}>
               <Ring
+                tone="hero"
                 value={summary.done / summary.planned}
                 size={112}
                 thickness={10}
                 caption={`${summary.done}/${summary.planned}`}
                 accessibilityLabel={`${summary.done} of ${summary.planned} planned sessions done this week`}
               />
-              <Text variant="caption" color="textSecondary">
+              <Text variant="caption" color="onHeroSecondary">
                 sessions this week
               </Text>
             </View>
@@ -279,7 +281,7 @@ export default function FitnessScreen() {
         {canSkipToday ? (
           <Button
             label={todayDay.status === 'skipped' ? 'Undo skip' : 'Skip today'}
-            variant="ghost"
+            variant="heroGhost"
             loading={skip.isPending || unskip.isPending}
             onPress={() => (todayDay.status === 'skipped' ? unskip.mutate(today) : skip.mutate({ date: today }))}
           />

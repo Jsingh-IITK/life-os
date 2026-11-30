@@ -11,6 +11,8 @@ export interface RingProps {
   thickness?: number;
   /** Centre label. Preformatted. */
   caption?: string;
+  /** 'hero' when the ring sits on a HeroCard: its accent, track and text tokens. */
+  tone?: 'brand' | 'hero';
   accessibilityLabel?: string;
 }
 
@@ -19,7 +21,7 @@ export interface RingProps {
  * it is two circles and a dash offset, and it avoids the Skia-on-web
  * compatibility question a charting dependency would introduce.
  */
-export function Ring({ value, size = 102, thickness = 13, caption, accessibilityLabel }: RingProps) {
+export function Ring({ value, size = 102, thickness = 13, caption, accessibilityLabel, tone = 'brand' }: RingProps) {
   const colors = useColors();
   const pct = Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
 
@@ -37,7 +39,7 @@ export function Ring({ value, size = 102, thickness = 13, caption, accessibility
           cx={size / 2}
           cy={size / 2}
           r={radius}
-          stroke={colors.surfaceSecondary}
+          stroke={tone === 'hero' ? colors.heroTrack : colors.surfaceSecondary}
           strokeWidth={thickness}
           fill="none"
         />
@@ -45,7 +47,7 @@ export function Ring({ value, size = 102, thickness = 13, caption, accessibility
           cx={size / 2}
           cy={size / 2}
           r={radius}
-          stroke={colors.brandPrimary}
+          stroke={tone === 'hero' ? colors.heroAccent : colors.brandPrimary}
           strokeWidth={thickness}
           fill="none"
           strokeLinecap="round"
@@ -57,7 +59,7 @@ export function Ring({ value, size = 102, thickness = 13, caption, accessibility
 
       {caption ? (
         <View style={styles.centre} pointerEvents="none">
-          <Text variant="sectionHeading" tabular>
+          <Text variant="sectionHeading" tabular color={tone === 'hero' ? 'onHero' : 'textPrimary'}>
             {caption}
           </Text>
         </View>

@@ -6,7 +6,8 @@ import { Text } from '@/components/ui/Text';
 import { useColors } from '@/design/theme';
 import { MIN_TOUCH_TARGET, radius, space } from '@/design/tokens';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'destructive';
+/** 'hero' is the primary action placed on a HeroCard, where brandPrimary may match the hero itself. */
+export type ButtonVariant = 'primary' | 'hero' | 'secondary' | 'ghost' | 'heroGhost' | 'destructive';
 export type ButtonSize = 'small' | 'medium' | 'large';
 
 export interface ButtonProps {
@@ -49,8 +50,11 @@ export function Button({
 
   const surface: Record<ButtonVariant, { bg: string; border: string; fg: Parameters<typeof Text>[0]['color'] }> = {
     primary: { bg: colors.brandPrimary, border: colors.brandPrimary, fg: 'onBrand' },
+    hero: { bg: colors.heroAccent, border: colors.heroAccent, fg: 'onHeroAccent' },
     secondary: { bg: 'transparent', border: colors.borderPrimary, fg: 'textPrimary' },
     ghost: { bg: 'transparent', border: 'transparent', fg: 'textPrimary' },
+    // A ghost button on a HeroCard: hero text colour, so it reads on any hero.
+    heroGhost: { bg: 'transparent', border: 'transparent', fg: 'onHero' },
     destructive: { bg: 'transparent', border: colors.danger, fg: 'danger' },
   };
   const tone = surface[variant];
@@ -75,9 +79,9 @@ export function Button({
           minHeight: size === 'small' ? undefined : MIN_TOUCH_TARGET,
           paddingHorizontal: size === 'small' ? space[3] : space[4],
           backgroundColor:
-            variant === 'ghost' && (hovered || pressed) ? colors.brandSubtle : tone.bg,
+            (variant === 'ghost' || variant === 'heroGhost') && (hovered || pressed) ? colors.brandSubtle : tone.bg,
           borderColor: tone.border,
-          borderWidth: variant === 'primary' ? 0 : 1,
+          borderWidth: variant === 'primary' || variant === 'hero' ? 0 : 1,
           opacity: inactive ? 0.45 : pressed ? 0.85 : hovered ? 0.92 : 1,
           width: fullWidth ? '100%' : undefined,
           ...(pill ? { borderRadius: radius.pill, paddingHorizontal: space[5] } : null),
@@ -89,7 +93,7 @@ export function Button({
         <View style={styles.row}>
           <ActivityIndicator
             size="small"
-            color={variant === 'primary' ? colors.onBrand : colors.textPrimary}
+            color={variant === 'primary' ? colors.onBrand : variant === 'hero' ? colors.onHeroAccent : colors.textPrimary}
           />
           <Text variant="body" color={tone.fg} style={styles.loadingLabel}>
             {label}
