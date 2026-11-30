@@ -1,4 +1,6 @@
-import { StyleSheet, View } from 'react-native';
+import Constants from 'expo-constants';
+import * as Updates from 'expo-updates';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { Badge, Button, Card, Screen, Text } from '@/components/ui';
 import { useTheme, type ThemeMode } from '@/design/theme';
@@ -105,11 +107,17 @@ export default function SettingsScreen() {
           from here arrives next.
         </Text>
       </Card>
+      {/* Which build and which update this is: the quickest way to tell whether
+          an over-the-air update has arrived. */}
+      <Text variant="caption" color="textMuted" style={styles.version}>
+        {versionLine()}
+      </Text>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  version: { textAlign: 'center', paddingVertical: 8 },
   section: { gap: space[3] },
   modes: { flexDirection: 'row', gap: space[3], flexWrap: 'wrap' },
   mode: {
@@ -123,3 +131,11 @@ const styles = StyleSheet.create({
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2] },
   signOut: { alignSelf: 'flex-start' },
 });
+
+function versionLine(): string {
+  const env = (Constants.expoConfig?.extra as { appEnv?: string } | undefined)?.appEnv ?? 'development';
+  const version = Constants.expoConfig?.version ?? '';
+  if (Platform.OS === 'web' || !Updates.isEnabled) return `Life OS ${version} · ${env} · ${Platform.OS}`;
+  const update = Updates.isEmbeddedLaunch ? 'built-in' : `update ${Updates.updateId?.slice(0, 8)}`;
+  return `Life OS ${version} · ${env} · ${Updates.channel ?? 'no channel'} · ${update}`;
+}

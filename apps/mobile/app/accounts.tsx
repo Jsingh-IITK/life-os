@@ -16,6 +16,7 @@ import {
   Text,
   type Option,
 } from '@/components/ui';
+import { useLayout } from '@/design/theme';
 import { space } from '@/design/tokens';
 import {
   useAccountBalances,
@@ -192,6 +193,7 @@ function AccountRow({
   togglingSavings: boolean;
 }) {
   const [editing, setEditing] = useState(false);
+  const { isMobile } = useLayout();
   const [name, setName] = useState(account.name);
   const [balanceText, setBalanceText] = useState('');
 
@@ -200,8 +202,10 @@ function AccountRow({
 
   if (!editing) {
     return (
-      <View style={styles.row}>
-        <View style={styles.rowText}>
+      // On a phone the name always sits above its buttons. Explicit, not left
+      // to wrapping: Android's layout engine squeezed the name to one letter.
+      <View style={[styles.row, isMobile ? styles.rowStacked : null]}>
+        <View style={[styles.rowText, isMobile ? styles.rowTextStacked : null]}>
           <Text variant="secondary">{account.name}</Text>
           {canHoldBalance ? (
             <Text variant="caption" color="textMuted" tabular>
@@ -311,6 +315,8 @@ const styles = StyleSheet.create({
     paddingVertical: space[2],
   },
   rowText: { gap: 2, flexGrow: 1, flexShrink: 1, flexBasis: 160, minWidth: 0 },
+  rowStacked: { flexDirection: 'column', alignItems: 'stretch', flexWrap: 'nowrap' },
+  rowTextStacked: { flexBasis: 'auto', flexGrow: 0 },
   editor: { gap: space[3], paddingVertical: space[3] },
   actions: { flexDirection: 'row', gap: space[2], alignItems: 'center', flexWrap: 'wrap' },
 });

@@ -7,8 +7,10 @@ import {
 } from '@expo-google-fonts/inter';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider as NavThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
+import * as Updates from 'expo-updates';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { Platform } from 'react-native';
 import 'react-native-reanimated';
 
 import { Splash } from '@/components/Splash';
@@ -28,6 +30,24 @@ export const unstable_settings = {
 
 // Prevent the splash screen from auto-hiding before asset loading is complete.
 SplashScreen.preventAutoHideAsync();
+
+/**
+ * Apply an over-the-air update on the launch that finds it, instead of the
+ * default "download now, use next launch", which needed two cold starts.
+ * Bounded: a slow network must not hold the app; it simply loads the update
+ * next time. Never in development or on the web (the site is always current).
+ */
+async function applyUpdateIfAvailable(): Promise<void> {
+  if (__DEV__ || Platform.OS === 'web' || !Updates.isEnabled) return;
+  const check = await Promise.race([
+    Updates.checkForUpdateAsync(),
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), 4000)),
+  ]);
+  if (!check || !check.isAvailable) return;
+  const fetched = await Updates.fetchUpdateAsync();
+  if (fetched.isNew) await Updates.reloadAsync();
+}
+void applyUpdateIfAvailable().catch(() => {});
 
 export default function RootLayout() {
   // Inter carries the whole type scale. Four cuts rather than a variable font:
