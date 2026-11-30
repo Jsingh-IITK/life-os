@@ -1,5 +1,5 @@
--- Month-end net worth = accounts marked as savings minus debts (0023). The
--- salary account is never part of it.
+-- Month-end net worth = accounts marked as savings (0024). The salary
+-- account and cards are never part of it.
 
 begin;
 select plan(6);
@@ -34,18 +34,18 @@ select public.post_transaction($$ {"txn_date":"2026-09-06","type":"transfer","po
   {"ledger_account_id":"55550001-0000-0000-0000-000000000001","amount":-3000000}]} $$::jsonb);
 select is(pg_temp.nw('2026-09-01'), 3000000::bigint, 'salary does not count; ₹30,000 moved to the fund does');
 
--- November: ₹5,000 dinner on the card lowers it.
+-- November: ₹5,000 dinner on the card leaves it alone (cards are day-to-day money).
 select public.post_transaction($$ {"txn_date":"2026-11-10","type":"cc_purchase","postings":[
   {"ledger_account_id":"55550004-0000-0000-0000-000000000004","amount":500000},
   {"ledger_account_id":"55550003-0000-0000-0000-000000000003","amount":-500000}]} $$::jsonb);
 select is(pg_temp.nw('2026-10-01'), 3000000::bigint, 'a quiet month carries the balance');
-select is(pg_temp.nw('2026-11-01'), 2500000::bigint, 'spending on the card lowers it');
+select is(pg_temp.nw('2026-11-01'), 3000000::bigint, 'spending on the card does not move it');
 
 -- Paying the card bill from the bank changes nothing.
 select public.post_transaction($$ {"txn_date":"2026-11-20","type":"cc_repayment","postings":[
   {"ledger_account_id":"55550003-0000-0000-0000-000000000003","amount":500000},
   {"ledger_account_id":"55550001-0000-0000-0000-000000000001","amount":-500000}]} $$::jsonb);
-select is(pg_temp.nw('2026-11-01'), 3000000::bigint, 'paying the card from salary raises it: the debt falls');
+select is(pg_temp.nw('2026-11-01'), 3000000::bigint, 'paying the card bill from salary does not move it');
 
 -- A deleted transaction no longer counts.
 select public.delete_transaction((select id from public.transactions where type = 'transfer'));
