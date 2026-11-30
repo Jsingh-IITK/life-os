@@ -191,6 +191,19 @@ describe('putting money into savings', () => {
     });
   }
 
+  it('"Add 15k to emergenxy fund" (as typed, typo included) is a transfer to the fund', () => {
+    const d = read('Add 15k to emergenxy fund');
+    expect(d.kind).toBe('transfer');
+    if (d.kind !== 'transfer') return;
+    expect(d.amount).toBe(15_000_00);
+    expect(d.toAccountId).toBe('sbi-ef');
+    expect(d.fromAccountId).toBe('canara');
+  });
+
+  it('"added 5000 to emergency fund" is a transfer too', () => {
+    expect(read('added 5000 to emergency fund').kind).toBe('transfer');
+  });
+
   it('"EF mein 10k" goes to the emergency fund', () => {
     const d = read('EF mein 10k');
     expect(d.kind === 'transfer' && d.toAccountId).toBe('sbi-ef');

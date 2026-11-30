@@ -24,7 +24,7 @@ const TRANSFER =
   /\b(?:moved?|transfer(?:red)?|shift(?:ed)?|deposit(?:ed)?|withdr[ae]w|withdrawn|atm|put|sent|send|daale?|dale|daala|bheje?|bheja|dala)\b/i;
 /** Putting money aside: "50k to savings", "saved 20000", "EF mein 10k". */
 const SAVING =
-  /\b(?:to|into|in|as|for|towards?)\s+(?:my\s+|the\s+)?(?:savings?|ef|emergency\s+fund)\b|\bsav(?:e|ed|ing)\b|\b(?:savings?|ef|emergency\s+fund)\s+(?:mein|me|main)\b|\d\s*(?:k|l|lakhs?|thousand)?\s+(?:savings?|ef)\s*$/i;
+  /\b(?:to|into|in|as|for|towards?)\s+(?:my\s+|the\s+)?(?:savings?|ef|emergency\s+fund)\b|\b(?:add(?:ed)?|put|move[ds]?|transfer(?:red)?)\b[^.]*?\b(?:to|into|in)\s+(?:my\s+|the\s+)?(?:\w+\s+)?fund\b|\bsav(?:e|ed|ing)\b|\b(?:savings?|ef|emergency\s+fund)\s+(?:mein|me|main)\b|\d\s*(?:k|l|lakhs?|thousand)?\s+(?:savings?|ef)\s*$/i;
 /** "...from savings" is money leaving savings, not going in. */
 const FROM_SAVINGS = /\bfrom\s+(?:my\s+|the\s+)?(?:savings?|ef|emergency\s+fund)\b/i;
 /** Paying off a card, as opposed to spending on one. */

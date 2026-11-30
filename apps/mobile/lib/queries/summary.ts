@@ -14,7 +14,7 @@ export interface MonthSummary {
   saved: Money.Paise;
   /** Saved over income, or null when there was no income to measure against. */
   savingsRate: number | null;
-  /** Income minus spending: what was not spent, wherever it sits. */
+  /** Income minus spending minus what was moved into savings: still free to use. */
   leftOver: Money.Paise;
 }
 
@@ -55,7 +55,7 @@ export function useMonthSummary(month: string) {
         realizedGains: Money.fromDatabase(data.realized_gains as string | number),
         transactionCount: (data.transaction_count as number) ?? 0,
         saved,
-        leftOver: Money.subtract(income, expenses),
+        leftOver: Money.subtract(Money.subtract(income, expenses), saved),
         // Null rather than zero when there is no income: a savings rate of 0%
         // claims you saved nothing, which is a different statement from
         // having nothing to measure.
