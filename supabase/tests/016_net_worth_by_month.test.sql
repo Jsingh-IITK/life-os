@@ -2,7 +2,7 @@
 -- account and cards are never part of it.
 
 begin;
-select plan(6);
+select plan(7);
 
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password)
 values ('d7777777-7777-7777-7777-777777777777', '00000000-0000-0000-0000-000000000000',
@@ -47,8 +47,15 @@ select public.post_transaction($$ {"txn_date":"2026-11-20","type":"cc_repayment"
   {"ledger_account_id":"55550001-0000-0000-0000-000000000001","amount":-500000}]} $$::jsonb);
 select is(pg_temp.nw('2026-11-01'), 3000000::bigint, 'paying the card bill from salary does not move it');
 
+-- An entry dated after today's month (the UTC clock lags India on the 1st) still shows.
+select public.post_transaction($$ {"txn_date":"2099-01-05","type":"transfer","postings":[
+  {"ledger_account_id":"55550002-0000-0000-0000-000000000002","amount":100000},
+  {"ledger_account_id":"55550001-0000-0000-0000-000000000001","amount":-100000}]} $$::jsonb);
+select is(pg_temp.nw('2099-01-01'), 3100000::bigint, 'a month ahead of the database clock still gets its row');
+select public.delete_transaction((select id from public.transactions where txn_date = '2099-01-05'));
+
 -- A deleted transaction no longer counts.
-select public.delete_transaction((select id from public.transactions where type = 'transfer'));
+select public.delete_transaction((select id from public.transactions where type = 'transfer' and txn_date = '2026-09-06'));
 select is(pg_temp.nw('2026-09-01'), 0::bigint, 'deleted transactions are ignored');
 
 -- Another user sees nothing of it.
