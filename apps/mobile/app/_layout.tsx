@@ -6,7 +6,9 @@ import {
   useFonts,
 } from '@expo-google-fonts/inter';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider as NavThemeProvider } from 'expo-router';
+import { InterTight_700Bold } from '@expo-google-fonts/inter-tight';
 import { SpaceGrotesk_600SemiBold, SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk';
+import { SpaceMono_400Regular } from '@expo-google-fonts/space-mono';
 import * as SplashScreen from 'expo-splash-screen';
 import * as Updates from 'expo-updates';
 import { StatusBar } from 'expo-status-bar';
@@ -61,6 +63,9 @@ export default function RootLayout() {
     // Volt's heading cut (docs/design/VOLT_THEME.md §6), loaded the same way.
     SpaceGrotesk_600SemiBold,
     SpaceGrotesk_700Bold,
+    // Signal's headings and numbers (docs/design/SIGNAL_THEME.md).
+    InterTight_700Bold,
+    SpaceMono_400Regular,
   });
 
   useEffect(() => {
