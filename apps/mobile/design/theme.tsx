@@ -13,7 +13,7 @@ import { Platform, useColorScheme as useSystemColorScheme, useWindowDimensions, 
 import {
   SIDEBAR_BREAKPOINT,
   breakpoint,
-  elevation,
+  cardShadowFor,
   headingFonts,
   palettes,
   type HeadingFonts,
@@ -36,12 +36,12 @@ interface ThemeValue {
   scheme: ColorScheme;
   colors: Colors;
   setMode: (mode: ThemeMode) => void;
-  /** Which palette: 'warm' (default) or 'volt'. Components read tokens, never this. */
+  /** Which palette: 'warm' (default), 'volt' or 'signal'. Components read tokens, never this. */
   style: ThemeStyle;
   setStyle: (style: ThemeStyle) => void;
   /** Card shadow for this look, or null where cards rely on borders (dark, Android). */
   cardShadow: ViewStyle | null;
-  /** The heading font for this style; body text is always Inter. */
+  /** Heading font for this style, and Signal's numeric font; body text is always Inter. */
   fonts: HeadingFonts;
 }
 
@@ -69,7 +69,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     // Same rules as mode; an unknown stored value means Warm.
     void AsyncStorage.getItem(STYLE_KEY)
       .then((stored) => {
-        if (active && stored === 'volt') setStyleState('volt');
+        if (active && (stored === 'volt' || stored === 'signal')) setStyleState(stored);
       })
       .catch(() => {});
     return () => {
@@ -96,7 +96,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   // Light themes get a soft card shadow; dark relies on surfaces and borders.
   // Android draws elevation shadows harshly, so it keeps borders only.
   const cardShadow: ViewStyle | null =
-    scheme === 'light' && Platform.OS !== 'android' ? (style === 'volt' ? elevation.cardVolt : elevation.card) : null;
+    scheme === 'light' && Platform.OS !== 'android' ? cardShadowFor[style] : null;
 
   const value = useMemo<ThemeValue>(
     () => ({ mode, scheme, colors: palettes[style][scheme], setMode, style, setStyle, cardShadow, fonts: headingFonts[style] }),

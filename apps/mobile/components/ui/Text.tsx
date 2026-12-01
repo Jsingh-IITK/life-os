@@ -33,6 +33,9 @@ export function Text({
         HEADINGS.has(variant) ? { fontFamily: fonts.heading } : null,
         { color: colors[color] },
         tabular ? tabularNumbers : null,
+        // Signal sets its numbers in a monospace; other styles have no numeric font.
+        fonts.numeric && (tabular || variant === 'metric') ? { fontFamily: fonts.numeric } : null,
+        variant === 'metric' && fonts.metric ? fonts.metric : null,
         align ? { textAlign: align } : null,
         style,
       ]}

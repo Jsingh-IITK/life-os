@@ -654,6 +654,23 @@ try {
   await page.waitForTimeout(2500);
   record('Volt survives a reload', await hasBg(VOLT_LIGHT));
 
+  // Signal (docs/design/SIGNAL_THEME.md): a third style, light then dark.
+  const SIGNAL_LIGHT = 'rgb(239, 239, 234)'; // #EFEFEA
+  const SIGNAL_DARK = 'rgb(10, 10, 10)'; // #0A0A0A
+  await onSettings();
+  await page.getByLabel('Signal style', { exact: false }).click();
+  await page.waitForTimeout(600);
+  await onHome();
+  record('Signal light paints its canvas on Home', (await visibleBg(SIGNAL_LIGHT)) && !(await visibleBg(VOLT_LIGHT)));
+  await onSettings();
+  await page.getByLabel('Dark theme', { exact: false }).click();
+  await page.waitForTimeout(600);
+  await onHome();
+  record('Signal dark paints its canvas on Home', (await visibleBg(SIGNAL_DARK)) && !(await visibleBg(VOLT_DARK)));
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForTimeout(2500);
+  record('Signal survives a reload', await hasBg(SIGNAL_DARK));
+
   // Back to Warm, dark: the state the checks below were written for.
   await onSettings();
   await page.getByLabel('Warm style', { exact: false }).click();

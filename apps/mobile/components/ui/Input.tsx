@@ -3,7 +3,7 @@ import { StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 
 import { FocusRing } from '@/components/ui/FocusRing';
 import { Text } from '@/components/ui/Text';
-import { useColors } from '@/design/theme';
+import { useTheme } from '@/design/theme';
 import { MIN_TOUCH_TARGET, radius, space, tabularNumbers, typography } from '@/design/tokens';
 
 export interface InputProps extends Omit<TextInputProps, 'style'> {
@@ -16,7 +16,7 @@ export interface InputProps extends Omit<TextInputProps, 'style'> {
 }
 
 export function Input({ label, error, hint, numeric = false, ...rest }: InputProps) {
-  const colors = useColors();
+  const { colors, fonts } = useTheme();
   const [focused, setFocused] = useState(false);
 
   const borderColor = error
@@ -46,6 +46,7 @@ export function Input({ label, error, hint, numeric = false, ...rest }: InputPro
           style={[
             typography.body,
             numeric ? tabularNumbers : null,
+            numeric && fonts.numeric ? { fontFamily: fonts.numeric } : null,
             styles.input,
             {
               color: colors.textPrimary,

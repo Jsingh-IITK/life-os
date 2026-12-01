@@ -137,9 +137,79 @@ const volt = {
   },
 } as const;
 
-export type ThemeStyle = 'warm' | 'volt';
+/**
+ * Signal (docs/design/SIGNAL_THEME.md): black, white and signal orange. Flat:
+ * no card shadows, a flat hero. In light, main buttons are black with
+ * off-white text and orange is the accent; in dark, buttons are orange with
+ * black text. Orange on a light background is 2.7–3.2:1, so it is for fills,
+ * icons, rings and the nav pill, never text.
+ */
+const signal = {
+  light: {
+    backgroundPrimary: '#EFEFEA',
+    backgroundSecondary: '#E2E2DC',
+    surfacePrimary: '#FAFAF7',
+    surfaceSecondary: '#E8E8E2',
+    surfaceElevated: '#FFFFFF',
+    textPrimary: '#0F0F0F',
+    textSecondary: '#4A4A46',
+    textMuted: '#6A6A66',
+    borderPrimary: '#D2D2CB',
+    brandPrimary: '#0F0F0F',
+    brandSecondary: '#FF4F12',
+    brandSubtle: '#FFE3D6',
+    success: '#1E7A3A',
+    warning: '#8E5200',
+    danger: '#C7300B',
+    info: '#1F5FBF',
+    onBrand: '#FAFAF7',
+    heroStart: '#0F0F0F',
+    heroEnd: '#0F0F0F',
+    onHero: '#FAFAF7',
+    onHeroSecondary: '#FF7A45',
+    navActiveFill: '#FF4F12',
+    onNavActive: '#0F0F0F',
+    // Not in the spec's table: the hero's button and ring are orange on the
+    // black hero, the ring's track a dark grey.
+    heroAccent: '#FF4F12',
+    onHeroAccent: '#0F0F0F',
+    heroTrack: '#2A2A2A',
+  },
+  dark: {
+    backgroundPrimary: '#0A0A0A',
+    backgroundSecondary: '#000000',
+    surfacePrimary: '#141414',
+    surfaceSecondary: '#1E1E1E',
+    surfaceElevated: '#262626',
+    textPrimary: '#F2F2EE',
+    textSecondary: '#A8A8A2',
+    textMuted: '#7A7A75',
+    borderPrimary: '#2A2A2A',
+    brandPrimary: '#FF4F12',
+    brandSecondary: '#FF4F12',
+    brandSubtle: '#2A140C',
+    success: '#57D27C',
+    warning: '#FFB547',
+    danger: '#FF6A3D',
+    info: '#7DA8FF',
+    onBrand: '#0A0A0A',
+    heroStart: '#FF4F12',
+    heroEnd: '#FF4F12',
+    onHero: '#0A0A0A',
+    onHeroSecondary: '#2A0E02',
+    navActiveFill: '#FF4F12',
+    onNavActive: '#0A0A0A',
+    // Not in the spec's table: black button and ring on the orange hero,
+    // a deeper orange track.
+    heroAccent: '#0A0A0A',
+    onHeroAccent: '#FF4F12',
+    heroTrack: '#C23B0B',
+  },
+} as const;
 
-export const palettes = { warm, volt } as const;
+export type ThemeStyle = 'warm' | 'volt' | 'signal';
+
+export const palettes = { warm, volt, signal } as const;
 
 /** The original palette, kept so existing imports keep working. */
 export const palette = palettes.warm;
@@ -192,8 +262,24 @@ export const fontFamily = {
 export const headingFonts = {
   warm: { heading: fontFamily.semibold },
   volt: { heading: 'SpaceGrotesk_600SemiBold' },
+  // Signal (docs/design/SIGNAL_THEME.md): numbers and caps eyebrows in Space Mono.
+  // Space Mono runs ~11% wider than Inter, so its metric is 24px, not 28:
+  // at 28, ₹1,24,057 overflowed a two-up tile on a 375px web screen.
+  signal: {
+    heading: 'InterTight_700Bold',
+    numeric: 'SpaceMono_400Regular',
+    metric: { fontSize: 24, lineHeight: 30 },
+  },
 } as const;
-export type HeadingFonts = { heading: string };
+/**
+ * `numeric`, where set, is used for metrics, tabular figures and caps eyebrows;
+ * `metric` resizes the metric variant to suit that font.
+ */
+export type HeadingFonts = {
+  heading: string;
+  numeric?: string;
+  metric?: { fontSize: number; lineHeight: number };
+};
 
 export const typography = {
   display: { fontSize: 32, lineHeight: 40, fontFamily: fontFamily.semibold },
@@ -259,4 +345,11 @@ export const elevation = {
     shadowRadius: 24,
     shadowOffset: { width: 0, height: 8 },
   },
+} as const;
+
+/** Card shadow per style in light mode. Signal is flat: borders do the work. */
+export const cardShadowFor = {
+  warm: elevation.card,
+  volt: elevation.cardVolt,
+  signal: null,
 } as const;

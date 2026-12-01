@@ -19,6 +19,7 @@ const MODES: { value: ThemeMode; label: string; hint: string }[] = [
 const STYLES: { value: ThemeStyle; label: string; hint: string }[] = [
   { value: 'warm', label: 'Warm', hint: 'Sage and ivory' },
   { value: 'volt', label: 'Volt', hint: 'Black, lime and violet' },
+  { value: 'signal', label: 'Signal', hint: 'Black, white and signal orange' },
 ];
 
 export default function SettingsScreen() {

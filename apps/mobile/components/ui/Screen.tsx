@@ -2,7 +2,7 @@ import { ScrollView, StyleSheet, View, type ViewProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/ui/Text';
-import { useColors, useLayout } from '@/design/theme';
+import { useLayout, useTheme } from '@/design/theme';
 import { CONTENT_MAX_WIDTH, space } from '@/design/tokens';
 
 export interface ScreenProps extends ViewProps {
@@ -20,7 +20,7 @@ export interface ScreenProps extends ViewProps {
  * column so text does not stretch across a wide desktop window.
  */
 export function Screen({ eyebrow, title, subtitle, scroll = true, action, children, style, ...rest }: ScreenProps) {
-  const colors = useColors();
+  const { colors, fonts } = useTheme();
   const { isMobile, isWide } = useLayout();
   const insets = useSafeAreaInsets();
 
@@ -32,7 +32,10 @@ export function Screen({ eyebrow, title, subtitle, scroll = true, action, childr
         <View style={styles.headerRow}>
         <View style={styles.header}>
           {eyebrow ? (
-            <Text variant="caption" color="textSecondary" style={styles.eyebrow}>
+            <Text
+              variant="caption"
+              color="textSecondary"
+              style={[styles.eyebrow, fonts.numeric ? { fontFamily: fonts.numeric } : null]}>
               {eyebrow}
             </Text>
           ) : null}

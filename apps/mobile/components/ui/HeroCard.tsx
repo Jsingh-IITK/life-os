@@ -53,7 +53,10 @@ export function HeroCard({ eyebrow, title, body, aside, children }: HeroCardProp
       <View style={isMobile ? styles.topRowMobile : styles.topRowDesktop}>
         <View style={styles.main}>
           {eyebrow ? (
-            <Text variant="caption" color="onHeroSecondary" style={styles.eyebrow}>
+            <Text
+              variant="caption"
+              color="onHeroSecondary"
+              style={[styles.eyebrow, fonts.numeric ? { fontFamily: fonts.numeric } : null]}>
               {eyebrow}
             </Text>
           ) : null}
